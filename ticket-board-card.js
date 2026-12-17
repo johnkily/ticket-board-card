@@ -18,7 +18,7 @@
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.3.1";
+const TB_VERSION = "1.3.2";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -32,7 +32,9 @@ const TB_TEXTE = {
     loeschenFrage: "Ticket wirklich löschen?", schliessen: "Schließen", kommentar: "Kommentar …", senden: "Senden",
     verlauf: "Verlauf", angelegt: "angelegt", statusAuf: "Status →", abnahmeDurch: "Abnahme durch", mehr: "Alle %n anzeigen",
     weniger: "Weniger anzeigen", leer: "Nichts zu tun 🎉", ueberfaellig: "überfällig", heute: "heute", morgen: "morgen",
-    fehlt: "Entität nicht gefunden: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von",
+    fehlt: "Entität nicht gefunden: ",
+    keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokale To-do-Liste“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
+    vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von",
   },
   en: {
     spalten: { neu: "Inbox", beredet: "Discussing", arbeit: "In progress", abnahme: "Review", erledigt: "Done" },
@@ -44,7 +46,9 @@ const TB_TEXTE = {
     loeschenFrage: "Really delete this ticket?", schliessen: "Close", kommentar: "Comment …", senden: "Send",
     verlauf: "History", angelegt: "created", statusAuf: "Status →", abnahmeDurch: "Review by", mehr: "Show all %n",
     weniger: "Show less", leer: "Nothing to do 🎉", ueberfaellig: "overdue", heute: "today", morgen: "tomorrow",
-    fehlt: "Entity not found: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by",
+    fehlt: "Entity not found: ",
+    keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
+    vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by",
   },
 };
 
@@ -62,8 +66,13 @@ function tbEsc(s) {
 }
 
 class TicketBoardCard extends HTMLElement {
-  static getStubConfig() {
-    return { entity: "todo.hausmeisterei", titel: "Hausmeisterei" };
+  // Beim Hinzufügen über die Kartenauswahl eine vorhandene Liste nehmen (1.3.2): Anfänger hatten ihre Liste
+  // anders genannt und sahen nur „Entität nicht gefunden“. Die Einkaufsliste nie, die ist kein Board.
+  static getStubConfig(hass) {
+    const listen = hass ? Object.keys(hass.states).filter((e) => e.startsWith("todo.") &&
+      !(hass.entities && hass.entities[e] && hass.entities[e].platform === "shopping_list")) : [];
+    const entity = listen.find((e) => /hausmeister|ticket|board|aufgabe|projekt|task/i.test(e)) || listen[0] || "todo.hausmeisterei";
+    return { entity, titel: "Hausmeisterei" };
   }
 
   setConfig(config) {
@@ -99,7 +108,7 @@ class TicketBoardCard extends HTMLElement {
     const erst = !this._hass;
     this._hass = hass;
     this._texte();
-    if (erst || this._abo_entity !== this._config.entity) this._abonnieren();
+    if (erst || this._abo_entity !== this._config.entity || (this._fehltListe && hass.states[this._config.entity])) this._abonnieren();
     if (erst) this._kopf();
   }
 
@@ -117,6 +126,16 @@ class TicketBoardCard extends HTMLElement {
   // ---------- Daten ----------
   _abonnieren() {
     if (!this._hass || !this._hass.connection) return;
+    // Liste fehlt: verständlicher Hinweis statt Fehler; sobald sie da ist, abonniert set hass nach (1.3.2)
+    if (!this._hass.states[this._config.entity]) {
+      if (this._abo) { this._abo.then((f) => f && f()).catch(() => {}); this._abo = null; }
+      this._abo_entity = this._config.entity;
+      this._fehltListe = true;
+      const listen = Object.keys(this._hass.states).filter((e) => e.startsWith("todo."));
+      this._fehler(this._t.keineListe.replace("%e", this._config.entity) + (listen.length ? "\n\n" + this._t.vorhanden + listen.join(", ") : ""));
+      return;
+    }
+    this._fehltListe = false;
     if (this._abo) this._abo.then((f) => f && f()).catch(() => {});
     this._abo_entity = this._config.entity;
     this._abo = this._hass.connection.subscribeMessage((m) => {
@@ -434,7 +453,7 @@ class TicketBoardCard extends HTMLElement {
 
   _fehler(text) {
     const b = this.shadowRoot.querySelector(".board");
-    if (b) b.innerHTML = `<p class="fehler">${tbEsc(text)}</p>`;
+    if (b) b.innerHTML = `<p class="fehler">${tbEsc(text).replace(/\n/g, "<br>")}</p>`;
   }
 }
 
@@ -486,7 +505,7 @@ ha-card { padding: 14px 14px 16px; overflow: hidden; }
 .av { border-radius:50%; object-fit:cover; flex:none; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-weight:700; }
 .leer { color:var(--secondary-text-color); font-size:13px; text-align:center; margin:18px 0; }
 .mehr { width:100%; margin-top:8px; border:1px dashed var(--tb-rand); background:none; color:var(--secondary-text-color); border-radius:10px; padding:6px; font:inherit; font-size:12px; cursor:pointer; }
-.fehler { color:#ef5350; padding:10px; }
+.fehler { color:#ef5350; padding:10px; line-height:1.5; grid-column:1 / -1; }
 .schleier { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9; backdrop-filter: blur(2px); }
 .dlg { position:fixed; z-index:10; left:50%; top:50%; transform:translate(-50%,-50%); width:min(560px, calc(100vw - 20px)); max-height:calc(100vh - 30px); overflow:auto; background: var(--ha-card-background, var(--card-background-color, #1c1f26)); color:var(--primary-text-color); border-radius:20px; padding:16px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.45); box-sizing:border-box; }
 .dkopf { display:flex; gap:8px; align-items:center; }

@@ -39,7 +39,8 @@ Or by hand: search for **Ticket Board Card** in the Marketplace – it's in the 
 ## Setup
 
 1. *Settings → Devices & services → Add integration* → **Local To-do** → e.g. “Tickets”. That gives you `todo.tickets`.
-2. Edit a dashboard → *Add card* → **Ticket-Board** (or *Manual*):
+2. Fully reload the app or browser once after downloading the card.
+3. Edit a dashboard → *Add card* → **Ticket-Board** (it picks up your to-do list by itself since 1.3.2), or *Manual*:
 
 ```yaml
 type: custom:ticket-board-card
@@ -99,6 +100,7 @@ Full guide: [ticket board guide](https://github.com/johnkily/ha-blueprints/blob/
 |---|---|
 | “Custom element doesn't exist” | Resource added? Then reload the browser or app. |
 | Board stays empty with an error | Is the to-do list under `entity` correct? |
+| Red text “The to-do list … doesn't exist yet” | Create a Local To-do list, or put your list's name after `entity`. The text shows your existing lists. |
 | “Mine” shows nothing | Is your HA user linked to your person? |
 | The old version is shown | Manual install: increase the number after `?v=`. Marketplace: reload the app. |
 
