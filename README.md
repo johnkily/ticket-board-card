@@ -11,12 +11,12 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 ## Features
 
 - Five columns: Inbox → Discussing → In progress → Review → Done (drag & drop with mouse or finger)
-- Priority (“someday”, “this week”, “burning”), assignee with profile picture, due date, hearts for “how important is this to me”
+- Priority (“someday”, “this week”, “burning”), one or more assignees with profile picture, due date, hearts for “how important is this to me”
 - Filters “All”, “Mine”, per person, and a search
 - Ticket dialog with history (who changed what and when) and comments
 - “Done” also ticks the item in the to-do list, and ticking it in the app moves it to Done
 - German and English, follows the Home Assistant language
-- Works on the phone: swipe through the columns
+- Works on the phone: swipe through the columns, or stack them (`layout: stacked`)
 
 | Ticket dialog | On the phone |
 |---|---|
@@ -57,8 +57,11 @@ people:
 | `people` | no | Persons you can assign tickets to and filter by |
 | `archive` | no | How many done tickets stay visible (default 6) |
 | `columns` | no | Your own column names, see below |
+| `layout` | no | `stacked`: on the phone the columns are stacked instead of swiping (since 1.3.0) |
 
-The German option names `titel`, `personen`, `archiv` and `spalten` work as well.
+The German option names `titel`, `personen`, `archiv`, `spalten` and `anordnung` (`untereinander`) work as well.
+
+**Several people per ticket** (since 1.3.0): tap more than one person in the ticket dialog. The card shows all of them, and every person filter finds the ticket. Tickets with one person are stored as before, so nothing changes for existing boards.
 
 **Own column names** (since 1.2.0): name only the columns you want to change, the others keep theirs. The tickets only store the column key, so renaming never touches your tickets.
 
@@ -116,7 +119,7 @@ If the card saves you time, you can [buy me a coffee or tea](https://ko-fi.com/j
 
 Ein Kanban-Board für alles, was im Haus zu tun ist. Bei uns heißt es „Hausmeisterei“. Die Tickets liegen in einer ganz normalen To-do-Liste von Home Assistant, ohne Integration und ohne Skripte.
 
-**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`).
+**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`). Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Ticket mehrere antippen), und mit `anordnung: untereinander` stehen die Spalten auf dem Handy untereinander statt zum Wischen.
 
 **Die ausführliche Anleitung auf Deutsch** mit allen drei Stufen (einfach, Profi, Erinnerungen) steht hier: [Ticket-Board – alles, was im Haus zu tun ist](https://github.com/johnkily/ha-blueprints/blob/main/docs/ticket_board.md). Wie wir selbst damit arbeiten, steht im Blog [Kily's World](https://kilysworld.com).
 

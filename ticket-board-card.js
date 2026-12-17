@@ -11,11 +11,14 @@
  * archiv: 6                           # optional: so viele Erledigte sichtbar (oder archive)
  * spalten:                            # optional: eigene Spaltennamen (oder columns), seit 1.2.0
  *   neu: Ideen                        #   Schlüssel: neu, beredet, arbeit, abnahme, erledigt
+ * anordnung: untereinander            # optional: auf dem Handy Spalten untereinander statt
+ *                                      #   wischen (oder layout: stacked), seit 1.3.0
  *                                      # personen geht auch als people
+ * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.2.0";
+const TB_VERSION = "1.3.0";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -70,6 +73,7 @@ class TicketBoardCard extends HTMLElement {
     if (c.people != null && c.personen == null) c.personen = c.people;
     if (c.archive != null && c.archiv == null) c.archiv = c.archive;
     if (c.columns != null && c.spalten == null) c.spalten = c.columns;
+    if (c.layout != null && c.anordnung == null) c.anordnung = c.layout;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     this._filter = this._filter || "alle";
@@ -175,7 +179,7 @@ class TicketBoardCard extends HTMLElement {
   async _anlegen(w) {
     const ich = this._ich();
     const jetzt = new Date().toISOString();
-    const m = { s: w.s || "neu", p: w.p || 1, h: w.h || 0, a: w.a || "", e: ich.person || ich.name, c: jetzt, g: jetzt,
+    const m = { s: w.s || "neu", p: w.p || 1, h: w.h || 0, a: tbWerSpeichern(w.a), e: ich.person || ich.name, c: jetzt, g: jetzt,
                 v: [{ t: jetzt, w: ich.name, x: this._t.angelegt }] };
     const daten = { item: w.titel, description: this._beschreibung(w.text, m) };
     if (w.due) daten.due_date = w.due;
@@ -185,7 +189,7 @@ class TicketBoardCard extends HTMLElement {
   // ---------- Gerüst & Kopf ----------
   _geruest() {
     this.shadowRoot.innerHTML = `<style>${TB_CSS}</style>
-      <ha-card><div class="kopf"></div><div class="board"></div></ha-card><div class="ueber"></div>`;
+      <ha-card><div class="kopf"></div><div class="board${this._stapel() ? " stapel" : ""}"></div></ha-card><div class="ueber"></div>`;
     this.shadowRoot.querySelector(".board").addEventListener("click", (e) => this._klickBoard(e));
     this._ziehen();
   }
@@ -211,6 +215,21 @@ class TicketBoardCard extends HTMLElement {
     this._board();
   }
 
+  // Spalten untereinander auf dem Handy (seit 1.3.0, Wunsch MavarioX auf simon42) – Standard bleibt Wischen
+  _stapel() {
+    return ["untereinander", "stacked", "stack"].includes(String(this._config.anordnung || "").toLowerCase());
+  }
+
+  // Zuständige als Liste (seit 1.3.0, Wunsch Daniel auf GitHub): gespeichert wird eine Person weiter als Text,
+  // mehrere als Liste – Tickets aus älteren Versionen bleiben gültig.
+  _wer(m) {
+    return Array.isArray(m.a) ? m.a.filter(Boolean) : (m.a ? [m.a] : []);
+  }
+
+  _avatare(liste, groesse) {
+    return liste.length ? `<span class="avs">${liste.map((p) => this._avatar(p, groesse)).join("")}</span>` : "";
+  }
+
   _name(p) {
     const s = this._hass && this._hass.states[p];
     return s ? (s.attributes.friendly_name || p).split(" ")[0] : p.replace("person.", "");
@@ -230,8 +249,9 @@ class TicketBoardCard extends HTMLElement {
   // ---------- Board ----------
   _sichtbar(i) {
     const f = this._filter;
-    if (f === "ich") { const ich = this._ich(); if (i.m.a !== ich.person && i.m.e !== ich.person && i.m.e !== ich.name) return false; }
-    else if (f !== "alle" && i.m.a !== f) return false;
+    const wer = this._wer(i.m);
+    if (f === "ich") { const ich = this._ich(); if (!(ich.person && wer.includes(ich.person)) && i.m.e !== ich.person && i.m.e !== ich.name) return false; }
+    else if (f !== "alle" && !wer.includes(f)) return false;
     const q = this._suche.trim().toLowerCase();
     return !q || (i.titel + " " + i.text).toLowerCase().includes(q);
   }
@@ -274,7 +294,7 @@ class TicketBoardCard extends HTMLElement {
     const kommentare = i.m.v.filter((x) => x.k).length;
     const abnahme = i.m.s === "abnahme" && i.m.e && String(i.m.e).startsWith("person.") ? `<span class="abn" title="${tbEsc(this._t.abnahmeDurch)}">${this._avatar(i.m.e, 18)}<ha-icon icon="mdi:check-bold"></ha-icon></span>` : "";
     return `<article class="karte p${i.m.p}" draggable="true" data-uid="${tbEsc(i.uid)}" style="--pf:${TB_PRIO[i.m.p]}">
-      <div class="zeile1"><span class="kt">${tbEsc(i.titel)}</span>${i.m.a ? this._avatar(i.m.a, 26) : ""}</div>
+      <div class="zeile1"><span class="kt">${tbEsc(i.titel)}</span>${this._avatare(this._wer(i.m), 26)}</div>
       <div class="zeile2">
         ${i.m.p > 1 ? `<span class="prio">${tbEsc(this._t.prio[i.m.p])}</span>` : ""}
         ${this._faellig(i.due)}
@@ -316,8 +336,8 @@ class TicketBoardCard extends HTMLElement {
   // ---------- Dialog ----------
   _oeffnen(item) {
     const t = this._t, neu = !item;
-    const w = neu ? { titel: "", text: "", s: "neu", p: 1, h: 0, a: "", due: null } :
-      { titel: item.titel, text: item.text, s: item.m.s, p: item.m.p, h: item.m.h, a: item.m.a || "", due: item.due ? String(item.due).slice(0, 10) : null };
+    const w = neu ? { titel: "", text: "", s: "neu", p: 1, h: 0, a: [], due: null } :
+      { titel: item.titel, text: item.text, s: item.m.s, p: item.m.p, h: item.m.h, a: this._wer(item.m), due: item.due ? String(item.due).slice(0, 10) : null };
     this._dialog = { uid: neu ? null : item.uid, item, w };
     const ueber = this.shadowRoot.querySelector(".ueber");
     const personen = this._config.personen || [];
@@ -331,7 +351,7 @@ class TicketBoardCard extends HTMLElement {
       <label>${tbEsc(t.prioritaet)}</label>
       <div class="seg pr">${[1, 2, 3].map((p) => `<button data-v="${p}" style="--sf:${TB_PRIO[p]}" class="${w.p === p ? "an" : ""}">${tbEsc(t.prio[p])}</button>`).join("")}</div>
       ${personen.length ? `<label>${tbEsc(t.zustaendig)}</label>
-      <div class="seg pe"><button data-v="" class="${!w.a ? "an" : ""}">${tbEsc(t.niemand)}</button>${personen.map((p) => `<button data-v="${tbEsc(p)}" class="${w.a === p ? "an" : ""}">${this._avatar(p, 20)}${tbEsc(this._name(p))}</button>`).join("")}</div>` : ""}
+      <div class="seg pe"><button data-v="" class="${!w.a.length ? "an" : ""}">${tbEsc(t.niemand)}</button>${personen.map((p) => `<button data-v="${tbEsc(p)}" class="${w.a.includes(p) ? "an" : ""}">${this._avatar(p, 20)}${tbEsc(this._name(p))}</button>`).join("")}</div>` : ""}
       <div class="zwei">
         <div><label>${tbEsc(t.faellig)}</label>
           <div class="seg du"><button data-v="">${tbEsc(t.keinTermin)}</button><button data-v="7">${tbEsc(t.woche)}</button><button data-v="14">${tbEsc(t.zweiWochen)}</button><button data-v="30">${tbEsc(t.monat)}</button></div>
@@ -347,7 +367,13 @@ class TicketBoardCard extends HTMLElement {
       w[feld] = zahl ? Number(b.dataset.v) : b.dataset.v;
       d.querySelectorAll(`.${cls} button`).forEach((x) => x.classList.toggle("an", x === b));
     }));
-    seg("st", "s"); seg("pr", "p", true); seg("pe", "a");
+    seg("st", "s"); seg("pr", "p", true);
+    // Personen: mehrere wählbar, „Offen“ leert die Auswahl
+    d.querySelectorAll(".pe button").forEach((b) => b.addEventListener("click", () => {
+      const v = b.dataset.v;
+      w.a = !v ? [] : (w.a.includes(v) ? w.a.filter((x) => x !== v) : [...w.a, v]);
+      d.querySelectorAll(".pe button").forEach((x) => x.classList.toggle("an", x.dataset.v ? w.a.includes(x.dataset.v) : !w.a.length));
+    }));
     d.querySelectorAll(".du button").forEach((b) => b.addEventListener("click", () => {
       const v = b.dataset.v;
       if (!v) w.due = null; else { const x = new Date(); x.setDate(x.getDate() + Number(v)); w.due = x.toISOString().slice(0, 10); }
@@ -367,7 +393,7 @@ class TicketBoardCard extends HTMLElement {
       if (!w.titel) { d.querySelector(".dtitel").focus(); return; }
       if (neu) await this._anlegen(w);
       // immer den aktuellen Stand nehmen – ein Kommentar im offenen Dialog hat das Ticket inzwischen geändert
-      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: w.a } });
+      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a) } });
       zu();
     });
     if (!neu) {
@@ -404,6 +430,12 @@ class TicketBoardCard extends HTMLElement {
   }
 }
 
+// Eine Person als Text (wie bis 1.2.0), mehrere als Liste, niemand als ""
+function tbWerSpeichern(a) {
+  const l = (Array.isArray(a) ? a : (a ? [a] : [])).filter(Boolean);
+  return l.length > 1 ? l : (l[0] || "");
+}
+
 const TB_CSS = `
 :host { --tb-glas: rgba(255,255,255,0.045); --tb-rand: rgba(127,127,127,0.18); }
 ha-card { padding: 14px 14px 16px; overflow: hidden; }
@@ -419,7 +451,9 @@ ha-card { padding: 14px 14px 16px; overflow: hidden; }
 .plus { display:inline-flex; align-items:center; gap:4px; border:0; background:var(--primary-color); color:var(--text-primary-color,#fff); border-radius:18px; padding:6px 14px 6px 10px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
 .plus ha-icon { --mdc-icon-size:18px; }
 .board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(220px,1fr); gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; padding-bottom:4px; }
-@media (max-width: 600px) { .board { grid-auto-columns: 84%; } .werkzeug .suche { order: 3; flex-basis: 100%; } }
+@media (max-width: 600px) { .board { grid-auto-columns: 84%; } .werkzeug .suche { order: 3; flex-basis: 100%; }
+  .board.stapel { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: 1fr; overflow-x: visible; scroll-snap-type: none; }
+  .board.stapel .spalte { min-height: 0; } }
 .spalte { scroll-snap-align:start; background:var(--tb-glas); border:1px solid var(--tb-rand); border-radius:16px; padding:10px; min-height:120px; transition: box-shadow .15s, border-color .15s; }
 .spalte.ziel { border-color: var(--sf); box-shadow: 0 0 0 2px var(--sf) inset; }
 .spalte header { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600; letter-spacing:.3px; color:var(--sf); margin:2px 2px 10px; text-transform:uppercase; }
@@ -440,6 +474,7 @@ ha-card { padding: 14px 14px 16px; overflow: hidden; }
 .faellig.rot { color:#ef5350; font-weight:600; } .faellig.gelb { color:#ffb74d; font-weight:600; }
 .herz { color:#f06292; letter-spacing:-1px; }
 .abn { display:inline-flex; align-items:center; gap:2px; margin-left:auto; color:#81c784; } .abn ha-icon { --mdc-icon-size:14px; }
+.avs { display:inline-flex; flex:none; } .avs .av + .av { margin-left:-8px; box-shadow:0 0 0 2px var(--ha-card-background, var(--card-background-color, #1c1f26)); }
 .av { border-radius:50%; object-fit:cover; flex:none; display:inline-flex; align-items:center; justify-content:center; color:#fff; font-weight:700; }
 .leer { color:var(--secondary-text-color); font-size:13px; text-align:center; margin:18px 0; }
 .mehr { width:100%; margin-top:8px; border:1px dashed var(--tb-rand); background:none; color:var(--secondary-text-color); border-radius:10px; padding:6px; font:inherit; font-size:12px; cursor:pointer; }
