@@ -18,7 +18,7 @@
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.3.0";
+const TB_VERSION = "1.3.1";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -226,6 +226,14 @@ class TicketBoardCard extends HTMLElement {
     return Array.isArray(m.a) ? m.a.filter(Boolean) : (m.a ? [m.a] : []);
   }
 
+  // „Meine“ (1.3.1, Fehler #2): mir zugewiesen – oder von mir gewünscht, solange es noch niemandem gehört
+  // oder auf meine Abnahme wartet. Von mir angelegte Tickets anderer gehören nicht dazu.
+  _meins(i, wer, ich) {
+    if (ich.person && wer.includes(ich.person)) return true;
+    const vonMir = i.m.e && (i.m.e === ich.person || i.m.e === ich.name);
+    return !!vonMir && (!wer.length || i.m.s === "abnahme");
+  }
+
   _avatare(liste, groesse) {
     return liste.length ? `<span class="avs">${liste.map((p) => this._avatar(p, groesse)).join("")}</span>` : "";
   }
@@ -250,7 +258,7 @@ class TicketBoardCard extends HTMLElement {
   _sichtbar(i) {
     const f = this._filter;
     const wer = this._wer(i.m);
-    if (f === "ich") { const ich = this._ich(); if (!(ich.person && wer.includes(ich.person)) && i.m.e !== ich.person && i.m.e !== ich.name) return false; }
+    if (f === "ich") { if (!this._meins(i, wer, this._ich())) return false; }
     else if (f !== "alle" && !wer.includes(f)) return false;
     const q = this._suche.trim().toLowerCase();
     return !q || (i.titel + " " + i.text).toLowerCase().includes(q);

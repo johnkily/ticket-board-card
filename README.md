@@ -12,7 +12,7 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 
 - Five columns: Inbox → Discussing → In progress → Review → Done (drag & drop with mouse or finger)
 - Priority (“someday”, “this week”, “burning”), one or more assignees with profile picture, due date, hearts for “how important is this to me”
-- Filters “All”, “Mine”, per person, and a search
+- Filters “All”, “Mine” (assigned to you, plus your own requests nobody has taken yet or that wait for your review), per person, and a search
 - Ticket dialog with history (who changed what and when) and comments
 - “Done” also ticks the item in the to-do list, and ticking it in the app moves it to Done
 - German and English, follows the Home Assistant language
