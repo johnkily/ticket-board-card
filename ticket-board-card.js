@@ -9,11 +9,13 @@
  * personen: [person.anna, person.ben] # optional: Zuständige/Filter
  * titel: Hausmeisterei                # optional (oder title)
  * archiv: 6                           # optional: so viele Erledigte sichtbar (oder archive)
+ * spalten:                            # optional: eigene Spaltennamen (oder columns), seit 1.2.0
+ *   neu: Ideen                        #   Schlüssel: neu, beredet, arbeit, abnahme, erledigt
  *                                      # personen geht auch als people
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.1.2";
+const TB_VERSION = "1.2.0";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -67,6 +69,7 @@ class TicketBoardCard extends HTMLElement {
     if (c.title != null && c.titel == null) c.titel = c.title;
     if (c.people != null && c.personen == null) c.personen = c.people;
     if (c.archive != null && c.archiv == null) c.archiv = c.archive;
+    if (c.columns != null && c.spalten == null) c.spalten = c.columns;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     this._filter = this._filter || "alle";
@@ -74,13 +77,24 @@ class TicketBoardCard extends HTMLElement {
     this._archivAuf = false;
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._geruest();
-    if (this._hass) { this._abonnieren(); this._kopf(); }
+    if (this._hass) { this._texte(); this._abonnieren(); this._kopf(); }
+  }
+
+  // Eigene Spaltennamen (seit 1.2.0, Wunsch von Florian auf Facebook): gespeichert wird weiter nur der
+  // Schlüssel (neu, beredet, …), die Namen sind reine Anzeige – umbenennen ändert keine Tickets.
+  _texte() {
+    const basis = TB_TEXTE[((this._hass && this._hass.language) || "de").startsWith("de") ? "de" : "en"];
+    const eigen = this._config && this._config.spalten;
+    if (!eigen || typeof eigen !== "object") { this._t = basis; return; }
+    const spalten = Object.assign({}, basis.spalten);
+    for (const k of Object.keys(spalten)) if (eigen[k] != null && String(eigen[k]).trim()) spalten[k] = String(eigen[k]).trim();
+    this._t = Object.assign({}, basis, { spalten });
   }
 
   set hass(hass) {
     const erst = !this._hass;
     this._hass = hass;
-    this._t = TB_TEXTE[(hass.language || "de").startsWith("de") ? "de" : "en"];
+    this._texte();
     if (erst || this._abo_entity !== this._config.entity) this._abonnieren();
     if (erst) this._kopf();
   }

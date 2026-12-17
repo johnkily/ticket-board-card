@@ -56,8 +56,20 @@ people:
 | `title` | no | Heading of the card |
 | `people` | no | Persons you can assign tickets to and filter by |
 | `archive` | no | How many done tickets stay visible (default 6) |
+| `columns` | no | Your own column names, see below |
 
-The German option names `titel`, `personen` and `archiv` work as well.
+The German option names `titel`, `personen`, `archiv` and `spalten` work as well.
+
+**Own column names** (since 1.2.0): name only the columns you want to change, the others keep theirs. The tickets only store the column key, so renaming never touches your tickets.
+
+```yaml
+columns:
+  neu: Ideas          # Inbox
+  beredet: Planned    # Discussing
+  arbeit: Doing       # In progress
+  abnahme: Check      # Review
+  erledigt: Finished  # Done
+```
 
 The card fits best in a **panel** view or a full-width section.
 
@@ -104,7 +116,7 @@ If the card saves you time, you can [buy me a coffee or tea](https://ko-fi.com/j
 
 Ein Kanban-Board für alles, was im Haus zu tun ist. Bei uns heißt es „Hausmeisterei“. Die Tickets liegen in einer ganz normalen To-do-Liste von Home Assistant, ohne Integration und ohne Skripte.
 
-**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen` und `archiv`, die englischen Namen gehen genauso.
+**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`).
 
 **Die ausführliche Anleitung auf Deutsch** mit allen drei Stufen (einfach, Profi, Erinnerungen) steht hier: [Ticket-Board – alles, was im Haus zu tun ist](https://github.com/johnkily/ha-blueprints/blob/main/docs/ticket_board.md). Wie wir selbst damit arbeiten, steht im Blog [Kily's World](https://kilysworld.com).
 
