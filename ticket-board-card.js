@@ -1,7 +1,7 @@
 /*
  * Ticket-Board für Home Assistant – Kily's World (https://kilysworld.com)
  * Ein Kanban-Board für alles, was im Haus zu tun ist. Die Tickets liegen in einer ganz
- * normalen To-do-Liste von Home Assistant (z. B. „Lokale To-do-Liste“) – keine Skripte,
+ * normalen To-do-Liste von Home Assistant (z. B. „Lokales To-do“) – keine Skripte,
  * keine configuration.yaml, in jeder Sicherung enthalten.
  *
  * type: custom:ticket-board-card
@@ -33,7 +33,7 @@ const TB_TEXTE = {
     verlauf: "Verlauf", angelegt: "angelegt", statusAuf: "Status →", abnahmeDurch: "Abnahme durch", mehr: "Alle %n anzeigen",
     weniger: "Weniger anzeigen", leer: "Nichts zu tun 🎉", ueberfaellig: "überfällig", heute: "heute", morgen: "morgen",
     fehlt: "Entität nicht gefunden: ",
-    keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokale To-do-Liste“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
+    keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokales To-do“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
     vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von",
   },
   en: {
