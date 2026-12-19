@@ -14,11 +14,12 @@
  * anordnung: untereinander            # optional: auf dem Handy Spalten untereinander statt
  *                                      #   wischen (oder layout: stacked), seit 1.3.0
  *                                      # personen geht auch als people
+ * sprache: fr                         # optional: de, en oder fr (oder language), sonst wie Home Assistant, seit 1.4.0
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.3.2";
+const TB_VERSION = "1.4.0";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -49,6 +50,20 @@ const TB_TEXTE = {
     fehlt: "Entity not found: ",
     keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
     vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by",
+  },
+  fr: {
+    spalten: { neu: "À trier", beredet: "En discussion", arbeit: "En cours", abnahme: "À valider", erledigt: "Terminé" },
+    prio: { 1: "Un jour", 2: "Cette semaine", 3: "Urgent" },
+    alle: "Tous", ich: "Les miens", suche: "Rechercher …", neu: "Nouveau ticket", titel: "Que faut-il faire ?",
+    beschreibung: "Description", status: "Statut", prioritaet: "Quelle urgence ?", zustaendig: "Qui s'en occupe ?",
+    niemand: "Personne", herz: "Quelle importance ?", faellig: "Échéance", keinTermin: "Pas de date", woche: "Dans 1 semaine",
+    zweiWochen: "Dans 2 semaines", monat: "Dans 1 mois", speichern: "Enregistrer", anlegen: "Créer", loeschen: "Supprimer",
+    loeschenFrage: "Vraiment supprimer ce ticket ?", schliessen: "Fermer", kommentar: "Commentaire …", senden: "Envoyer",
+    verlauf: "Historique", angelegt: "créé", statusAuf: "Statut →", abnahmeDurch: "Validation par", mehr: "Afficher les %n",
+    weniger: "Afficher moins", leer: "Rien à faire 🎉", ueberfaellig: "en retard", heute: "aujourd'hui", morgen: "demain",
+    fehlt: "Entité introuvable : ",
+    keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches locale ». Si ta liste porte un autre nom, indique-le après entity:.",
+    vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par",
   },
 };
 
@@ -96,7 +111,10 @@ class TicketBoardCard extends HTMLElement {
   // Eigene Spaltennamen (seit 1.2.0, Wunsch von Florian auf Facebook): gespeichert wird weiter nur der
   // Schlüssel (neu, beredet, …), die Namen sind reine Anzeige – umbenennen ändert keine Tickets.
   _texte() {
-    const basis = TB_TEXTE[((this._hass && this._hass.language) || "de").startsWith("de") ? "de" : "en"];
+    // Sprache: Option language (oder sprache), sonst die von Home Assistant; Französisch seit 1.4.0 (Manu, Issue #3)
+    const wunsch = String((this._config && (this._config.language || this._config.sprache)) || (this._hass && this._hass.language) || "de").slice(0, 2).toLowerCase();
+    const basis = TB_TEXTE[wunsch] || TB_TEXTE.en;
+    this._sprache = TB_TEXTE[wunsch] ? wunsch : ((this._hass && this._hass.language) || "en");
     const eigen = this._config && this._config.spalten;
     if (!eigen || typeof eigen !== "object") { this._t = basis; return; }
     const spalten = Object.assign({}, basis.spalten);
@@ -313,7 +331,7 @@ class TicketBoardCard extends HTMLElement {
     const heute = new Date(); heute.setHours(0, 0, 0, 0);
     const d = new Date(due.length > 10 ? due : due + "T00:00:00");
     const tage = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()) - heute) / 864e5);
-    const text = tage < 0 ? t.ueberfaellig : tage === 0 ? t.heute : tage === 1 ? t.morgen : d.toLocaleDateString(this._hass.language || "de", { day: "numeric", month: "numeric" });
+    const text = tage < 0 ? t.ueberfaellig : tage === 0 ? t.heute : tage === 1 ? t.morgen : d.toLocaleDateString(this._sprache || this._hass.language || "de", { day: "numeric", month: "numeric" });
     return `<span class="faellig ${tage < 0 ? "rot" : tage <= 1 ? "gelb" : ""}"><ha-icon icon="mdi:calendar-clock"></ha-icon>${tbEsc(text)}</span>`;
   }
 
@@ -444,7 +462,7 @@ class TicketBoardCard extends HTMLElement {
     const t = this._t;
     const v = [...this._dialog.item.m.v].reverse();
     box.innerHTML = v.map((x) => {
-      const wann = new Date(x.t).toLocaleString(this._hass.language || "de", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
+      const wann = new Date(x.t).toLocaleString(this._sprache || this._hass.language || "de", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
       const was = x.k ? `<p>${tbEsc(x.k).replace(/\n/g, "<br>")}</p>` :
         `<i>${x.x && x.x.startsWith("→ ") ? tbEsc(t.statusAuf + " " + (t.spalten[x.x.slice(2)] || x.x.slice(2))) : tbEsc(x.x || "")}</i>`;
       return `<div class="ve ${x.k ? "k" : ""}"><span>${tbEsc(x.w || "")} · ${tbEsc(wann)}</span>${was}</div>`;
