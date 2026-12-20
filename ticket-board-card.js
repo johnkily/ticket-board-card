@@ -64,7 +64,7 @@ const TB_TEXTE = {
     verlauf: "Historique", angelegt: "créé", statusAuf: "Statut →", abnahmeDurch: "Validation par", mehr: "Afficher les %n",
     weniger: "Afficher moins", leer: "Rien à faire 🎉", ueberfaellig: "en retard", heute: "aujourd'hui", morgen: "demain",
     fehlt: "Entité introuvable : ",
-    keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches locale ». Si ta liste porte un autre nom, indique-le après entity:.",
+    keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches ». Si ta liste porte un autre nom, indique-le après entity:.",
     vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
   },
 };
