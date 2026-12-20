@@ -4,6 +4,8 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 
 **The tickets live in a normal Home Assistant to-do list.** No integration, no scripts, no `configuration.yaml`. Everything is part of every backup, and you can still see the list in the HA app or add items by voice.
 
+*Featured on [mobiFlip.de](https://www.mobiflip.de/home-assistant-ticketsystem-fuer-das-smart-home-zum-nachbauen/) (German, December 18, 2026).*
+
 *[Deutsch weiter unten](#deutsch)*
 
 ![Ticket board on a desktop](images/desktop.png)
