@@ -19,6 +19,7 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 - “Done” also ticks the item in the to-do list, and ticking it in the app moves it to Done
 - German, English and French (since 1.4.0, thanks to Manu), follows the Home Assistant language or `language`
 - Works on the phone: swipe through the columns, or stack them (`layout: stacked`)
+- Collapsible (since 1.4.0, idea by Julia): when collapsed, the header shows how many tickets sit in each column, how many are burning and how many are overdue. Tap the icon on the left to add a ticket without opening the board (`collapsed: mobile` keeps it collapsed on the phone and open on the PC)
 
 | Ticket dialog | On the phone |
 |---|---|
@@ -62,8 +63,9 @@ people:
 | `columns` | no | Your own column names, see below |
 | `layout` | no | `stacked`: on the phone the columns are stacked instead of swiping (since 1.3.0) |
 | `language` | no | `de`, `en` or `fr`. Default: your Home Assistant language (since 1.4.0) |
+| `collapsed` | no | Makes the board collapsible (since 1.4.0): `true` starts collapsed, `false` starts open, `mobile` starts collapsed on the phone and open on the PC. Without this option there is no collapse arrow |
 
-The German option names `titel`, `personen`, `archiv`, `spalten`, `anordnung` (`untereinander`) and `sprache` work as well.
+The German option names `titel`, `personen`, `archiv`, `spalten`, `anordnung` (`untereinander`), `sprache` and `eingeklappt` (`ja`, `nein`, `handy`) work as well.
 
 **Several people per ticket** (since 1.3.0): tap more than one person in the ticket dialog. The card shows all of them, and every person filter finds the ticket. Tickets with one person are stored as before, so nothing changes for existing boards.
 
@@ -124,7 +126,7 @@ If the card saves you time, you can [buy me a coffee or tea](https://ko-fi.com/j
 
 Ein Kanban-Board für alles, was im Haus zu tun ist. Bei uns heißt es „Hausmeisterei“. Die Tickets liegen in einer ganz normalen To-do-Liste von Home Assistant, ohne Integration und ohne Skripte.
 
-**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`). Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Ticket mehrere antippen), und mit `anordnung: untereinander` stehen die Spalten auf dem Handy untereinander statt zum Wischen. Seit 1.4.0 spricht die Karte auch Französisch; die Sprache folgt Home Assistant oder lässt sich mit `sprache: de|en|fr` festlegen.
+**Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`). Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Ticket mehrere antippen), und mit `anordnung: untereinander` stehen die Spalten auf dem Handy untereinander statt zum Wischen. Seit 1.4.0 spricht die Karte auch Französisch; die Sprache folgt Home Assistant oder lässt sich mit `sprache: de|en|fr` festlegen. Ebenfalls seit 1.4.0 lässt sich das Board einklappen (Idee von Julia): `eingeklappt: ja` startet zu, `nein` offen und `handy` zu auf dem Handy und offen am PC. Eingeklappt zeigt der Kopf, wie viele Tickets in jeder Spalte liegen, wie viele brennen und wie viele überfällig sind. Das Symbol links legt ein neues Ticket an, ohne das Board zu öffnen.
 
 **Die ausführliche Anleitung auf Deutsch** mit allen drei Stufen (einfach, Profi, Erinnerungen) steht hier: [Ticket-Board – alles, was im Haus zu tun ist](https://github.com/johnkily/ha-blueprints/blob/main/docs/ticket_board.md). Wie wir selbst damit arbeiten, steht im Blog [Kily's World](https://kilysworld.com).
 

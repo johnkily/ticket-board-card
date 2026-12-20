@@ -15,6 +15,8 @@
  *                                      #   wischen (oder layout: stacked), seit 1.3.0
  *                                      # personen geht auch als people
  * sprache: fr                         # optional: de, en oder fr (oder language), sonst wie Home Assistant, seit 1.4.0
+ * eingeklappt: handy                  # optional: einklappbar (oder collapsed), seit 1.4.0 – ja (startet zu),
+ *                                      #   nein (startet offen) oder handy (zu auf dem Handy, offen am PC)
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
@@ -35,7 +37,7 @@ const TB_TEXTE = {
     weniger: "Weniger anzeigen", leer: "Nichts zu tun 🎉", ueberfaellig: "überfällig", heute: "heute", morgen: "morgen",
     fehlt: "Entität nicht gefunden: ",
     keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokales To-do“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
-    vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von",
+    vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", einklappen: "Einklappen", ausklappen: "Board öffnen",
   },
   en: {
     spalten: { neu: "Inbox", beredet: "Discussing", arbeit: "In progress", abnahme: "Review", erledigt: "Done" },
@@ -49,7 +51,7 @@ const TB_TEXTE = {
     weniger: "Show less", leer: "Nothing to do 🎉", ueberfaellig: "overdue", heute: "today", morgen: "tomorrow",
     fehlt: "Entity not found: ",
     keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
-    vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by",
+    vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", einklappen: "Collapse", ausklappen: "Open board",
   },
   fr: {
     spalten: { neu: "À trier", beredet: "En discussion", arbeit: "En cours", abnahme: "À valider", erledigt: "Terminé" },
@@ -63,7 +65,7 @@ const TB_TEXTE = {
     weniger: "Afficher moins", leer: "Rien à faire 🎉", ueberfaellig: "en retard", heute: "aujourd'hui", morgen: "demain",
     fehlt: "Entité introuvable : ",
     keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches locale ». Si ta liste porte un autre nom, indique-le après entity:.",
-    vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par",
+    vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
   },
 };
 
@@ -98,11 +100,13 @@ class TicketBoardCard extends HTMLElement {
     if (c.archive != null && c.archiv == null) c.archiv = c.archive;
     if (c.columns != null && c.spalten == null) c.spalten = c.columns;
     if (c.layout != null && c.anordnung == null) c.anordnung = c.layout;
+    if (c.collapsed != null && c.eingeklappt == null) c.eingeklappt = c.collapsed;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     this._filter = this._filter || "alle";
     this._suche = this._suche || "";
     this._archivAuf = false;
+    this._zu = this._startZu();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._geruest();
     if (this._hass) { this._texte(); this._abonnieren(); this._kopf(); }
@@ -236,7 +240,7 @@ class TicketBoardCard extends HTMLElement {
     const personen = this._config.personen || [];
     const chips = [["alle", t.alle, ""], ["ich", t.ich, ""]].concat(personen.map((p) => [p, this._name(p), p]));
     kopf.innerHTML = `
-      <div class="titel"><ha-icon icon="mdi:hammer-screwdriver"></ha-icon><span>${tbEsc(this._config.titel || "Tickets")}</span><b class="zahl"></b></div>
+      <div class="titel"><button class="symbol" title="${tbEsc(t.neu)}"><ha-icon icon="mdi:hammer-screwdriver"></ha-icon></button><span class="name">${tbEsc(this._config.titel || "Tickets")}</span><span class="zaehler"></span><b class="zahl"></b>${this._zu == null ? "" : `<button class="klapp"><ha-icon icon="mdi:chevron-up"></ha-icon></button>`}</div>
       <div class="werkzeug">
         <div class="filter">${chips.map(([k, n, p]) => `<button class="chip ${this._filter === k ? "an" : ""}" data-f="${tbEsc(k)}">${p ? this._avatar(p, 20) : ""}${tbEsc(n)}</button>`).join("")}</div>
         <input class="suche" type="search" placeholder="${tbEsc(t.suche)}" value="${tbEsc(this._suche)}">
@@ -249,7 +253,51 @@ class TicketBoardCard extends HTMLElement {
     }));
     kopf.querySelector(".suche").addEventListener("input", (e) => { this._suche = e.target.value; this._board(); });
     kopf.querySelector(".plus").addEventListener("click", () => this._oeffnen(null));
+    // eingeklappt: das Symbol links legt ein Ticket an, ohne das Board zu öffnen; Pfeil und Zähler klappen auf
+    kopf.querySelector(".symbol").addEventListener("click", () => { if (this._zu) this._oeffnen(null); });
+    const klapp = kopf.querySelector(".klapp");
+    if (klapp) klapp.addEventListener("click", () => this._klappen(!this._zu));
+    kopf.querySelector(".zaehler").addEventListener("click", () => { if (this._zu) this._klappen(false); });
+    this._klappen(this._zu);
     this._board();
+  }
+
+  // Einklappen (seit 1.4.0, Wunsch Julia, ha-blueprints Diskussion #8): ohne Option bleibt alles wie bisher.
+  // null = nicht einklappbar, sonst der Startzustand. „handy“ entscheidet beim Laden nach der Bildschirmbreite.
+  _startZu() {
+    const v = this._config.eingeklappt;
+    if (v == null || v === "") return null;
+    const w = String(v).toLowerCase();
+    if (["handy", "mobile", "phone", "mobil"].includes(w)) return !!(window.matchMedia && window.matchMedia("(max-width: 600px)").matches);
+    return v === true || ["ja", "yes", "true", "oui", "on", "1"].includes(w);
+  }
+
+  _klappen(zu) {
+    this._zu = zu;
+    const karte = this.shadowRoot.querySelector("ha-card");
+    if (karte) karte.classList.toggle("zu", !!zu);
+    const b = this.shadowRoot.querySelector(".kopf .klapp");
+    if (b) {
+      b.title = zu ? this._t.ausklappen : this._t.einklappen;
+      b.setAttribute("aria-expanded", zu ? "false" : "true");
+      b.querySelector("ha-icon").setAttribute("icon", zu ? "mdi:chevron-down" : "mdi:chevron-up");
+    }
+  }
+
+  // Zähler für den eingeklappten Zustand: immer alle Tickets, egal welcher Filter gerade gilt
+  _zaehler() {
+    const z = this.shadowRoot.querySelector(".kopf .zaehler");
+    if (!z || !this._t) return;
+    const offen = this._items.filter((i) => i.m.s !== "erledigt");
+    const heute = new Date(); heute.setHours(0, 0, 0, 0);
+    const brennt = offen.filter((i) => Number(i.m.p) === 3).length;
+    const zuSpaet = offen.filter((i) => i.due && new Date(String(i.due).slice(0, 10) + "T00:00:00") < heute).length;
+    const teil = (icon, farbe, n, titel, cls) =>
+      `<span class="zl${n ? "" : " null"}${cls ? " " + cls : ""}" style="--sf:${farbe}" title="${tbEsc(titel)}"><ha-icon icon="${icon}"></ha-icon>${n}</span>`;
+    z.innerHTML = TB_SPALTEN.filter((sp) => sp.key !== "erledigt")
+      .map((sp) => teil(sp.icon, sp.farbe, offen.filter((i) => i.m.s === sp.key).length, this._t.spalten[sp.key])).join("") +
+      teil("mdi:fire", "#ef5350", brennt, this._t.prio[3], "extra") +
+      teil("mdi:calendar-alert", "#ef5350", zuSpaet, this._t.ueberfaellig, "extra");
   }
 
   // Spalten untereinander auf dem Handy (seit 1.3.0, Wunsch MavarioX auf simon42) – Standard bleibt Wischen
@@ -310,6 +358,7 @@ class TicketBoardCard extends HTMLElement {
     const offen = this._items.filter((i) => i.m.s !== "erledigt").length;
     const zahl = this.shadowRoot.querySelector(".kopf .zahl");
     if (zahl) zahl.textContent = offen ? String(offen) : "";
+    this._zaehler();
     board.innerHTML = TB_SPALTEN.map((sp) => {
       let liste = items.filter((i) => i.m.s === sp.key);
       if (sp.key === "erledigt") liste.sort((a, b) => String(b.m.g || "").localeCompare(String(a.m.g || "")));
@@ -488,6 +537,22 @@ ha-card { padding: 14px 14px 16px; overflow: hidden; }
 .kopf .titel ha-icon { color: var(--primary-color); }
 .kopf .zahl { margin-left:auto; min-width:26px; padding:2px 9px; border-radius:12px; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size:14px; text-align:center; }
 .kopf .zahl:empty { display:none; }
+.kopf .titel { flex-wrap:wrap; }
+.kopf .titel .symbol { display:inline-flex; border:0; background:none; padding:0; color:inherit; cursor:default; }
+.kopf .klapp { display:inline-flex; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--primary-text-color); border-radius:50%; width:32px; height:32px; align-items:center; justify-content:center; cursor:pointer; padding:0; }
+.kopf .zaehler { display:none; gap:6px; flex-wrap:wrap; margin-left:auto; cursor:pointer; }
+.zl { display:inline-flex; align-items:center; gap:4px; padding:3px 9px; border-radius:12px; font-size:13px; font-weight:600;
+  background:color-mix(in srgb, var(--sf) 22%, transparent); color:var(--primary-text-color); }
+.kopf .titel .zl ha-icon { --mdc-icon-size:16px; color:var(--sf); }
+.kopf .titel .klapp ha-icon { color:inherit; }
+.zl.null { opacity:.45; }
+.zl.extra:not(.null) { background:color-mix(in srgb, #ef5350 30%, transparent); }
+ha-card.zu .werkzeug, ha-card.zu .board { display:none; }
+ha-card.zu .kopf .titel { margin-bottom:2px; }
+ha-card.zu .kopf .zaehler { display:flex; }
+ha-card.zu .kopf .zahl { display:none; }
+ha-card.zu .kopf .titel .symbol { cursor:pointer; }
+@media (max-width: 600px) { ha-card.zu .kopf .zaehler { order:3; flex-basis:100%; margin-left:0; } ha-card.zu .kopf .klapp { margin-left:auto; } }
 .werkzeug { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
 .filter { display:flex; gap:6px; flex-wrap:wrap; }
 .chip { display:inline-flex; align-items:center; gap:6px; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--primary-text-color); border-radius:18px; padding:5px 12px; font:inherit; font-size:13px; cursor:pointer; }
