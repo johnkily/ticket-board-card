@@ -17,11 +17,13 @@
  * sprache: fr                         # optional: de, en oder fr (oder language), sonst wie Home Assistant, seit 1.4.0
  * eingeklappt: handy                  # optional: einklappbar (oder collapsed), seit 1.4.0 – ja (startet zu),
  *                                      #   nein (startet offen) oder handy (zu auf dem Handy, offen am PC)
+ * spalten_aus: [beredet, abnahme]     # optional: Spalten ausblenden (oder hidden_columns), seit 1.5.0 –
+ *                                      #   beredet, arbeit, abnahme; Tickets darin stehen in der Spalte davor
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.4.0";
+const TB_VERSION = "1.5.0";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -101,12 +103,14 @@ class TicketBoardCard extends HTMLElement {
     if (c.columns != null && c.spalten == null) c.spalten = c.columns;
     if (c.layout != null && c.anordnung == null) c.anordnung = c.layout;
     if (c.collapsed != null && c.eingeklappt == null) c.eingeklappt = c.collapsed;
+    if (c.hidden_columns != null && c.spalten_aus == null) c.spalten_aus = c.hidden_columns;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     this._filter = this._filter || "alle";
     this._suche = this._suche || "";
     this._archivAuf = false;
     this._zu = this._startZu();
+    this._aus = this._ausgeblendet();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._geruest();
     if (this._hass) { this._texte(); this._abonnieren(); this._kopf(); }
@@ -262,6 +266,26 @@ class TicketBoardCard extends HTMLElement {
     this._board();
   }
 
+  // Spalten ausblenden (seit 1.5.0, Wunsch Matze, ha-blueprints Diskussion #9). Nur die mittleren drei:
+  // „neu“ nimmt neue Tickets auf, „erledigt“ das Abhaken – ohne die beiden ginge Arbeit verloren.
+  // Gespeichert wird weiter der echte Status, ausgeblendet wird nur in der Anzeige.
+  _ausgeblendet() {
+    let v = this._config.spalten_aus;
+    if (v == null || v === false) return new Set();
+    if (!Array.isArray(v)) v = String(v).split(/[\s,;]+/);
+    return new Set(v.map((x) => String(x).trim().toLowerCase()).filter((x) => ["beredet", "arbeit", "abnahme"].includes(x)));
+  }
+
+  _spalten() { return TB_SPALTEN.filter((sp) => !this._aus || !this._aus.has(sp.key)); }
+
+  // In welcher sichtbaren Spalte ein Ticket steht: bei ausgeblendetem Status die nächste sichtbare davor
+  _anzeige(s) {
+    if (!this._aus || !this._aus.has(s)) return s;
+    let i = TB_SPALTEN.findIndex((sp) => sp.key === s);
+    while (i > 0 && this._aus.has(TB_SPALTEN[i].key)) i--;
+    return TB_SPALTEN[Math.max(i, 0)].key;
+  }
+
   // Einklappen (seit 1.4.0, Wunsch Julia, ha-blueprints Diskussion #8): ohne Option bleibt alles wie bisher.
   // null = nicht einklappbar, sonst der Startzustand. „handy“ entscheidet beim Laden nach der Bildschirmbreite.
   _startZu() {
@@ -294,8 +318,8 @@ class TicketBoardCard extends HTMLElement {
     const zuSpaet = offen.filter((i) => i.due && new Date(String(i.due).slice(0, 10) + "T00:00:00") < heute).length;
     const teil = (icon, farbe, n, titel, cls) =>
       `<span class="zl${n ? "" : " null"}${cls ? " " + cls : ""}" style="--sf:${farbe}" title="${tbEsc(titel)}"><ha-icon icon="${icon}"></ha-icon>${n}</span>`;
-    z.innerHTML = TB_SPALTEN.filter((sp) => sp.key !== "erledigt")
-      .map((sp) => teil(sp.icon, sp.farbe, offen.filter((i) => i.m.s === sp.key).length, this._t.spalten[sp.key])).join("") +
+    z.innerHTML = this._spalten().filter((sp) => sp.key !== "erledigt")
+      .map((sp) => teil(sp.icon, sp.farbe, offen.filter((i) => this._anzeige(i.m.s) === sp.key).length, this._t.spalten[sp.key])).join("") +
       teil("mdi:fire", "#ef5350", brennt, this._t.prio[3], "extra") +
       teil("mdi:calendar-alert", "#ef5350", zuSpaet, this._t.ueberfaellig, "extra");
   }
@@ -359,8 +383,8 @@ class TicketBoardCard extends HTMLElement {
     const zahl = this.shadowRoot.querySelector(".kopf .zahl");
     if (zahl) zahl.textContent = offen ? String(offen) : "";
     this._zaehler();
-    board.innerHTML = TB_SPALTEN.map((sp) => {
-      let liste = items.filter((i) => i.m.s === sp.key);
+    board.innerHTML = this._spalten().map((sp) => {
+      let liste = items.filter((i) => this._anzeige(i.m.s) === sp.key);
       if (sp.key === "erledigt") liste.sort((a, b) => String(b.m.g || "").localeCompare(String(a.m.g || "")));
       else liste.sort((a, b) => (b.m.p - a.m.p) || String(a.due || "9999").localeCompare(String(b.due || "9999")) || String(a.m.c || "").localeCompare(String(b.m.c || "")));
       const gesamt = liste.length;
@@ -423,7 +447,7 @@ class TicketBoardCard extends HTMLElement {
       e.preventDefault();
       board.querySelectorAll(".ziel").forEach((s) => s.classList.remove("ziel"));
       const item = this._items.find((x) => x.uid === e.dataTransfer.getData("text/plain"));
-      if (item && item.m.s !== sp.dataset.s) this._speichern(item, { m: { s: sp.dataset.s } });
+      if (item && this._anzeige(item.m.s) !== sp.dataset.s) this._speichern(item, { m: { s: sp.dataset.s } });
     });
   }
 
@@ -441,7 +465,7 @@ class TicketBoardCard extends HTMLElement {
       ${von ? `<div class="von">${tbEsc(t.gewuenscht)} ${tbEsc(von)}</div>` : ""}
       <textarea class="dtext" rows="3" placeholder="${tbEsc(t.beschreibung)}">${tbEsc(w.text)}</textarea>
       <label>${tbEsc(t.status)}</label>
-      <div class="seg st">${TB_SPALTEN.map((s) => `<button data-v="${s.key}" style="--sf:${s.farbe}" class="${w.s === s.key ? "an" : ""}"><ha-icon icon="${s.icon}"></ha-icon>${tbEsc(t.spalten[s.key])}</button>`).join("")}</div>
+      <div class="seg st">${this._spalten().map((s) => `<button data-v="${s.key}" style="--sf:${s.farbe}" class="${this._anzeige(w.s) === s.key ? "an" : ""}"><ha-icon icon="${s.icon}"></ha-icon>${tbEsc(t.spalten[s.key])}</button>`).join("")}</div>
       <label>${tbEsc(t.prioritaet)}</label>
       <div class="seg pr">${[1, 2, 3].map((p) => `<button data-v="${p}" style="--sf:${TB_PRIO[p]}" class="${w.p === p ? "an" : ""}">${tbEsc(t.prio[p])}</button>`).join("")}</div>
       ${personen.length ? `<label>${tbEsc(t.zustaendig)}</label>
