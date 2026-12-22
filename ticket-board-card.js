@@ -11,6 +11,7 @@
  * archiv: 6                           # optional: so viele Erledigte sichtbar (oder archive)
  * spalten:                            # optional: eigene Spaltennamen (oder columns), seit 1.2.0
  *   neu: Ideen                        #   Schlüssel: neu, beredet, arbeit, abnahme, erledigt
+ *                                      #   seit 1.6.0 auch inbox, discussing, in_progress, review, done
  * anordnung: untereinander            # optional: auf dem Handy Spalten untereinander statt
  *                                      #   wischen (oder layout: stacked), seit 1.3.0
  *                                      # personen geht auch als people
@@ -73,6 +74,10 @@ const TB_TEXTE = {
   },
 };
 
+// Englische Spaltenschlüssel (1.6.0, Wunsch hampit, Issue #6): nur in der Konfiguration, gespeichert bleibt der deutsche
+const TB_EN = { inbox: "neu", discussing: "beredet", in_progress: "arbeit", review: "abnahme", done: "erledigt" };
+const tbSchluessel = (k) => { const s = String(k).trim().toLowerCase().replace(/[\s-]+/g, "_"); return TB_EN[s] || s; };
+
 const TB_SPALTEN = [
   { key: "neu", icon: "mdi:inbox-arrow-down", farbe: "#90a4ae" },
   { key: "beredet", icon: "mdi:chat-processing-outline", farbe: "#4fc3f7" },
@@ -130,7 +135,10 @@ class TicketBoardCard extends HTMLElement {
     const eigen = this._config && this._config.spalten;
     if (!eigen || typeof eigen !== "object") { this._t = basis; return; }
     const spalten = Object.assign({}, basis.spalten);
-    for (const k of Object.keys(spalten)) if (eigen[k] != null && String(eigen[k]).trim()) spalten[k] = String(eigen[k]).trim();
+    for (const [k, name] of Object.entries(eigen)) {
+      const s = tbSchluessel(k);
+      if (s in spalten && name != null && String(name).trim()) spalten[s] = String(name).trim();
+    }
     this._t = Object.assign({}, basis, { spalten });
   }
 
@@ -286,7 +294,7 @@ class TicketBoardCard extends HTMLElement {
     let v = this._config.spalten_aus;
     if (v == null || v === false) return new Set();
     if (!Array.isArray(v)) v = String(v).split(/[\s,;]+/);
-    return new Set(v.map((x) => String(x).trim().toLowerCase()).filter((x) => ["beredet", "arbeit", "abnahme"].includes(x)));
+    return new Set(v.map(tbSchluessel).filter((x) => ["beredet", "arbeit", "abnahme"].includes(x)));
   }
 
   _spalten() { return TB_SPALTEN.filter((sp) => !this._aus || !this._aus.has(sp.key)); }
