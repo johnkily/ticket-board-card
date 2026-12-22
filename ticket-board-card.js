@@ -19,11 +19,13 @@
  *                                      #   nein (startet offen) oder handy (zu auf dem Handy, offen am PC)
  * spalten_aus: [beredet, abnahme]     # optional: Spalten ausblenden (oder hidden_columns), seit 1.5.0 –
  *                                      #   beredet, arbeit, abnahme; Tickets darin stehen in der Spalte davor
+ * filter: meine                       # optional: womit das Board startet (oder default_filter), seit 1.6.0 –
+ *                                      #   meine (mine), alle (all) oder eine Person aus personen
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.5.0";
+const TB_VERSION = "1.6.0";
 const TB_MARKE = "\n\n⚙ ";
 
 const TB_TEXTE = {
@@ -104,9 +106,11 @@ class TicketBoardCard extends HTMLElement {
     if (c.layout != null && c.anordnung == null) c.anordnung = c.layout;
     if (c.collapsed != null && c.eingeklappt == null) c.eingeklappt = c.collapsed;
     if (c.hidden_columns != null && c.spalten_aus == null) c.spalten_aus = c.hidden_columns;
+    if (c.default_filter != null && c.filter == null) c.filter = c.default_filter;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
-    this._filter = this._filter || "alle";
+    // Startfilter nur setzen, wenn er neu ist: was jemand antippt, bleibt bei jeder anderen Änderung stehen
+    if (!this._filter || this._startwunsch !== c.filter) { this._startwunsch = c.filter; this._filter = this._startFilter(); }
     this._suche = this._suche || "";
     this._archivAuf = false;
     this._zu = this._startZu();
@@ -133,6 +137,7 @@ class TicketBoardCard extends HTMLElement {
   set hass(hass) {
     const erst = !this._hass;
     this._hass = hass;
+    if (erst) this._filter = this._startFilter();   // wer „ich“ ist, steht erst hier fest
     this._texte();
     if (erst || this._abo_entity !== this._config.entity || (this._fehltListe && hass.states[this._config.entity])) this._abonnieren();
     if (erst) this._kopf();
@@ -198,6 +203,14 @@ class TicketBoardCard extends HTMLElement {
     const u = this._hass.user || {};
     const p = Object.values(this._hass.states).find((s) => s.entity_id.startsWith("person.") && s.attributes.user_id === u.id);
     return { name: u.name || "?", person: p ? p.entity_id : "" };
+  }
+
+  // Startfilter (1.6.0, Wunsch hampit, Issue #4). Ohne verknüpfte Person (Wandtablet) wäre „Meine“ fast leer → „Alle“;
+  // ebenso bei einer Person, die nicht unter personen steht: für sie gäbe es keinen Knopf.
+  _startFilter() {
+    const v = String((this._config && this._config.filter) || "").trim().toLowerCase();
+    if (["mine", "meine", "ich", "me"].includes(v)) return this._hass && this._ich().person ? "ich" : "alle";
+    return (this._config.personen || []).find((p) => String(p).toLowerCase() === v) || "alle";
   }
 
   async _speichern(item, aend) {
