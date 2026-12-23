@@ -22,12 +22,15 @@
  *                                      #   beredet, arbeit, abnahme; Tickets darin stehen in der Spalte davor
  * filter: meine                       # optional: womit das Board startet (oder default_filter), seit 1.6.0 –
  *                                      #   meine (mine), alle (all) oder eine Person aus personen
+ * betrifft: true                      # optional: Feld „Betrifft“ am Ticket (oder affects), seit 1.6.0 – Geräte,
+ *                                      #   Dashboards oder freier Text, auch mehrere. Beitrag von MoMa-web
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
 const TB_VERSION = "1.6.0";
 const TB_MARKE = "\n\n⚙ ";
+const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
 const TB_TEXTE = {
   de: {
@@ -43,6 +46,8 @@ const TB_TEXTE = {
     fehlt: "Entität nicht gefunden: ",
     keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokales To-do“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
     vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", einklappen: "Einklappen", ausklappen: "Board öffnen",
+    betrifft: "Betrifft (optional)", betrifftSuche: "Gerät oder Dashboard suchen, freier Text …", betrifftWeg: "Entfernen", betrifftHin: "Öffnen", betrifftText: "„%n“ als Text hinzufügen",
+    dashboard: "Dashboard", ansicht: "Ansicht", uebersicht: "Übersicht", verlassen: "Nicht gespeicherte Eingaben gehen verloren. Trotzdem öffnen?",
   },
   en: {
     spalten: { neu: "Inbox", beredet: "Discussing", arbeit: "In progress", abnahme: "Review", erledigt: "Done" },
@@ -57,6 +62,8 @@ const TB_TEXTE = {
     fehlt: "Entity not found: ",
     keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
     vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", einklappen: "Collapse", ausklappen: "Open board",
+    betrifft: "Affects (optional)", betrifftSuche: "Search device or dashboard, or free text …", betrifftWeg: "Remove", betrifftHin: "Open", betrifftText: "Add “%n” as text",
+    dashboard: "Dashboard", ansicht: "View", uebersicht: "Overview", verlassen: "Unsaved changes will be lost. Open anyway?",
   },
   fr: {
     spalten: { neu: "À trier", beredet: "En discussion", arbeit: "En cours", abnahme: "À valider", erledigt: "Terminé" },
@@ -71,6 +78,8 @@ const TB_TEXTE = {
     fehlt: "Entité introuvable : ",
     keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches ». Si ta liste porte un autre nom, indique-le après entity:.",
     vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
+    betrifft: "Concerne (facultatif)", betrifftSuche: "Rechercher un appareil ou tableau de bord, ou texte libre …", betrifftWeg: "Retirer", betrifftHin: "Ouvrir", betrifftText: "Ajouter « %n » comme texte",
+    dashboard: "Tableau de bord", ansicht: "Vue", uebersicht: "Aperçu", verlassen: "Les modifications non enregistrées seront perdues. Ouvrir quand même ?",
   },
 };
 
@@ -112,6 +121,7 @@ class TicketBoardCard extends HTMLElement {
     if (c.collapsed != null && c.eingeklappt == null) c.eingeklappt = c.collapsed;
     if (c.hidden_columns != null && c.spalten_aus == null) c.spalten_aus = c.hidden_columns;
     if (c.default_filter != null && c.filter == null) c.filter = c.default_filter;
+    if (c.affects != null && c.betrifft == null) c.betrifft = c.affects;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     // Startfilter nur setzen, wenn er neu ist: was jemand antippt, bleibt bei jeder anderen Änderung stehen
@@ -245,7 +255,7 @@ class TicketBoardCard extends HTMLElement {
   async _anlegen(w) {
     const ich = this._ich();
     const jetzt = new Date().toISOString();
-    const m = { s: w.s || "neu", p: w.p || 1, h: w.h || 0, a: tbWerSpeichern(w.a), e: ich.person || ich.name, c: jetzt, g: jetzt,
+    const m = { s: w.s || "neu", p: w.p || 1, h: w.h || 0, a: tbWerSpeichern(w.a), b: w.b && w.b.length ? w.b : undefined, e: ich.person || ich.name, c: jetzt, g: jetzt,
                 v: [{ t: jetzt, w: ich.name, x: this._t.angelegt }] };
     const daten = { item: w.titel, description: this._beschreibung(w.text, m) };
     if (w.due) daten.due_date = w.due;
@@ -384,6 +394,117 @@ class TicketBoardCard extends HTMLElement {
       : `<span class="av" style="width:${groesse}px;height:${groesse}px;background:${farbe};font-size:${Math.round(groesse * 0.45)}px">${tbEsc(name.trim()[0] || "?")}</span>`;
   }
 
+  // ---------- Betrifft: Geräte, Dashboards, freier Text ----------
+  _betrifftAn() { return ["true", "ja", "yes", "on", "an"].includes(String(this._config.betrifft).toLowerCase()); }
+
+  _betrifft(m) {
+    if (!this._betrifftAn()) return [];
+    const liste = Array.isArray(m.b) ? m.b.filter((x) => x && x.n).map((x) => Object.assign({}, x, { n: String(x.n) }))
+      : (m.g_id || m.g_name ? [{ t: m.g_id ? "g" : "x", i: m.g_id || "", n: m.g_name || "?" }] : []);
+    // „da“: gibt es das Ziel noch? Sonst bleibt der gespeicherte Name stehen, nur ohne Absprung
+    return liste.map((x) => {
+      if (x.t === "g") {
+        const d = (this._hass.devices || {})[x.i];
+        return { t: "g", i: x.i, n: (d && (d.name_by_user || d.name)) || x.n, da: !!d };
+      }
+      if (x.t === "d") return { t: "d", i: x.i, n: x.n, da: TB_PFAD.test(x.i) && !!(this._hass.panels || {})[String(x.i).split(/[/?#]/)[1]] };
+      return { t: "x", i: "", n: x.n, da: false };
+    });
+  }
+
+  _betrifftIcon(t) { return t === "g" ? "mdi:devices" : t === "d" ? "mdi:view-dashboard-outline" : "mdi:tag-outline"; }
+
+  _geraete() {
+    const areas = this._hass.areas || {};
+    return Object.values(this._hass.devices || {}).filter((d) => !d.disabled_by && (d.name_by_user || d.name))
+      .map((d) => ({ t: "g", i: d.id, n: d.name_by_user || d.name, info: (areas[d.area_id] || {}).name || "" }))
+      .sort((a, b) => a.n.localeCompare(b.n));
+  }
+
+  // Dashboards samt Ansichten, einmal je Seitenaufruf geladen
+  _dashboards() {
+    if (this._dashListe) return this._dashListe;
+    const t = this._t;
+    const panels = Object.values(this._hass.panels || {}).filter((p) => p.component_name === "lovelace");
+    this._dashListe = Promise.all(panels.map(async (p) => {
+      const name = p.url_path === "lovelace" ? t.uebersicht : (p.title || p.url_path);
+      const liste = [{ t: "d", i: "/" + p.url_path, n: name, info: t.dashboard }];
+      try {
+        const c = await this._hass.callWS({ type: "lovelace/config", url_path: p.url_path === "lovelace" ? null : p.url_path, force: false });
+        (c.views || []).forEach((v, nr) => liste.push({ t: "d", i: "/" + p.url_path + "/" + (v.path || nr), n: name + " › " + (v.title || v.path || nr + 1), info: t.ansicht }));
+      } catch (e) { /* automatisch erzeugtes Dashboard ohne eigene Ansichten */ }
+      return liste;
+    })).then((l) => [].concat(...l));
+    return this._dashListe;
+  }
+
+  // Suchfeld im Dialog; gibt die Funktion zurück, die noch nicht übernommenen Text übernimmt
+  _betrifftFeld(d, w) {
+    const gs = d.querySelector(".gsuche"), gl = d.querySelector(".gliste"), gc = d.querySelector(".gchips");
+    const t = this._t, geraete = this._geraete();
+    let dashs = [], treffer = [];
+    const gGleich = (a, b) => a.t === b.t && (a.t === "x" ? a.n.toLowerCase() === b.n.toLowerCase() : a.i === b.i);
+    const gChips = () => {
+      gc.innerHTML = w.b.map((x, nr) => `<span class="gchip"><button class="ghin" data-n="${nr}" ${x.da ? `title="${tbEsc(t.betrifftHin)}"` : "disabled"}><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span></button><button class="gweg" data-n="${nr}" title="${tbEsc(t.betrifftWeg)}">✕</button></span>`).join("");
+    };
+    const gDazu = (x) => { if (!w.b.some((y) => gGleich(x, y))) w.b.push({ t: x.t, i: x.i, n: x.n, da: x.t !== "x" }); };
+    // Getipptes übernehmen: mehrere mit ; getrennt, bei eindeutigem Namen das echte Gerät/Dashboard, sonst Text
+    const gText = () => {
+      gs.value.split(";").map((x) => x.trim()).filter(Boolean).forEach((n) => {
+        const p = geraete.concat(dashs).filter((x) => x.n.toLowerCase() === n.toLowerCase());
+        gDazu(p.length === 1 ? p[0] : { t: "x", i: "", n });
+      });
+      gs.value = ""; gVorschlag(); gChips();
+    };
+    const gVorschlag = () => {
+      const text = gs.value.trim(), q = text.toLowerCase().split(/\s+/).filter(Boolean);
+      const passt = (x) => q.every((y) => (x.n + " " + x.info).toLowerCase().includes(y)) && !w.b.some((y) => gGleich(x, y));
+      treffer = q.length ? geraete.filter(passt).slice(0, 6).concat(dashs.filter(passt).slice(0, 6)) : [];
+      gl.innerHTML = treffer.map((x, nr) => `<button data-n="${nr}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span><small>${tbEsc(x.info)}</small></button>`).join("") +
+        (text ? `<button data-n="text"><ha-icon icon="mdi:plus"></ha-icon><span>${tbEsc(t.betrifftText.replace("%n", () => text))}</span></button>` : "");
+    };
+    gs.addEventListener("input", gVorschlag);
+    gs.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); gText(); } });
+    gl.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.dataset.n === "text") { gText(); return; }
+      gDazu(treffer[Number(b.dataset.n)]);
+      gs.value = ""; gVorschlag(); gChips(); gs.focus();
+    });
+    gc.addEventListener("click", (e) => {
+      const b = e.target.closest("button"); if (!b) return;
+      if (b.classList.contains("gweg")) { w.b.splice(Number(b.dataset.n), 1); gChips(); gVorschlag(); }
+      else this._hinspringen(w.b[Number(b.dataset.n)]);
+    });
+    gChips();
+    // Dashboards erst laden, wenn jemand sucht – große Dashboards sind schnell ein paar Megabyte
+    gs.addEventListener("focus", () => this._dashboards().then((l) => { dashs = l; gVorschlag(); }).catch(() => {}), { once: true });
+    return gText;
+  }
+
+  _fenster(pfad) {
+    const f = window.open(pfad, "_blank");
+    if (f) f.focus();
+    return !!f;
+  }
+
+  _hinspringen(x) {
+    if (!x || !x.da) return;
+    const app = window.externalApp || window.externalAppV2 || (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.getExternalAuth);
+    if (x.t === "d") {
+      if (!app && this._fenster(x.i)) return;
+      if (this._dialog && !confirm(this._t.verlassen)) return;
+      history.pushState(null, "", x.i);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+      return;
+    }
+    if (!app && this._hass.user && this._hass.user.is_admin && this._fenster("/config/devices/device/" + encodeURIComponent(x.i))) return;
+    // Handy-App, ohne Admin-Rechte oder Fenster blockiert: Popup mit den Details der ersten normalen Entität
+    const alle = Object.values(this._hass.entities || {}).filter((e) => e.device_id === x.i && this._hass.states[e.entity_id]);
+    const e = alle.find((y) => !y.entity_category && !y.hidden) || alle[0];
+    if (e) this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: e.entity_id }, bubbles: true, composed: true }));
+  }
+
   // ---------- Board ----------
   _sichtbar(i) {
     const f = this._filter;
@@ -391,7 +512,7 @@ class TicketBoardCard extends HTMLElement {
     if (f === "ich") { if (!this._meins(i, wer, this._ich())) return false; }
     else if (f !== "alle" && !wer.includes(f)) return false;
     const q = this._suche.trim().toLowerCase();
-    return !q || (i.titel + " " + i.text).toLowerCase().includes(q);
+    return !q || (i.titel + " " + i.text + " " + this._betrifft(i.m).map((x) => x.n).join(" ")).toLowerCase().includes(q);
   }
 
   _board() {
@@ -439,6 +560,9 @@ class TicketBoardCard extends HTMLElement {
         ${this._faellig(i.due)}
         ${i.m.h ? `<span class="herz">${"♥".repeat(i.m.h)}</span>` : ""}
         ${kommentare ? `<span class="kom"><ha-icon icon="mdi:comment-outline"></ha-icon>${kommentare}</span>` : ""}
+        ${this._betrifft(i.m).map((x, nr) => x.da
+          ? `<button class="ger" data-n="${nr}" title="${tbEsc(x.n)}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`
+          : `<span class="ger" title="${tbEsc(x.n)}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span></span>`).join("")}
         ${abnahme}
       </div>
     </article>`;
@@ -446,6 +570,12 @@ class TicketBoardCard extends HTMLElement {
 
   _klickBoard(e) {
     if (e.target.closest(".mehr")) { this._archivAuf = !this._archivAuf; this._board(); return; }
+    const g = e.target.closest("button.ger");
+    if (g) {
+      const ti = this._items.find((x) => x.uid === g.closest(".karte").dataset.uid);
+      if (ti) this._hinspringen(this._betrifft(ti.m)[Number(g.dataset.n)]);
+      return;
+    }
     const k = e.target.closest(".karte");
     if (k) this._oeffnen(this._items.find((x) => x.uid === k.dataset.uid));
   }
@@ -477,6 +607,8 @@ class TicketBoardCard extends HTMLElement {
     const t = this._t, neu = !item;
     const w = neu ? { titel: "", text: "", s: "neu", p: 1, h: 0, a: [], due: null } :
       { titel: item.titel, text: item.text, s: item.m.s, p: item.m.p, h: item.m.h, a: this._wer(item.m), due: item.due ? String(item.due).slice(0, 10) : null };
+    const mitB = this._betrifftAn();
+    w.b = neu ? [] : this._betrifft(item.m);
     this._dialog = { uid: neu ? null : item.uid, item, w };
     const ueber = this.shadowRoot.querySelector(".ueber");
     const personen = this._config.personen || [];
@@ -491,6 +623,10 @@ class TicketBoardCard extends HTMLElement {
       <div class="seg pr">${[1, 2, 3].map((p) => `<button data-v="${p}" style="--sf:${TB_PRIO[p]}" class="${w.p === p ? "an" : ""}">${tbEsc(t.prio[p])}</button>`).join("")}</div>
       ${personen.length ? `<label>${tbEsc(t.zustaendig)}</label>
       <div class="seg pe"><button data-v="" class="${!w.a.length ? "an" : ""}">${tbEsc(t.niemand)}</button>${personen.map((p) => `<button data-v="${tbEsc(p)}" class="${w.a.includes(p) ? "an" : ""}">${this._avatar(p, 20)}${tbEsc(this._name(p))}</button>`).join("")}</div>` : ""}
+      ${mitB ? `<label>${tbEsc(t.betrifft)}</label>
+      <div class="gchips"></div>
+      <input class="gsuche" type="text" autocomplete="off" placeholder="${tbEsc(t.betrifftSuche)}">
+      <div class="gliste"></div>` : ""}
       <div class="zwei">
         <div><label>${tbEsc(t.faellig)}</label>
           <div class="seg du"><button data-v="">${tbEsc(t.keinTermin)}</button><button data-v="7">${tbEsc(t.woche)}</button><button data-v="14">${tbEsc(t.zweiWochen)}</button><button data-v="30">${tbEsc(t.monat)}</button></div>
@@ -523,6 +659,7 @@ class TicketBoardCard extends HTMLElement {
       const v = Number(b.dataset.v); w.h = w.h === v ? 0 : v;
       d.querySelectorAll(".herzen button").forEach((x) => x.classList.toggle("an", Number(x.dataset.v) <= w.h));
     }));
+    const gText = mitB ? this._betrifftFeld(d, w) : () => {};
     const zu = () => { ueber.innerHTML = ""; this._dialog = null; };
     ueber.querySelector(".schleier").addEventListener("click", zu);
     d.querySelector(".zu").addEventListener("click", zu);
@@ -530,9 +667,11 @@ class TicketBoardCard extends HTMLElement {
     d.querySelector(".ok").addEventListener("click", async () => {
       w.titel = d.querySelector(".dtitel").value.trim(); w.text = d.querySelector(".dtext").value;
       if (!w.titel) { d.querySelector(".dtitel").focus(); return; }
+      gText();   // noch nicht übernommener Text aus dem Betrifft-Feld
+      w.b = w.b.map((x) => (x.t === "x" ? { t: "x", n: x.n } : { t: x.t, i: x.i, n: x.n }));
       if (neu) await this._anlegen(w);
       // immer den aktuellen Stand nehmen – ein Kommentar im offenen Dialog hat das Ticket inzwischen geändert
-      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a) } });
+      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a), ...(mitB ? { b: w.b.length ? w.b : undefined, g_id: undefined, g_name: undefined } : {}) } });
       zu();
     });
     if (!neu) {
@@ -627,6 +766,17 @@ ha-card.zu .kopf .titel .symbol { cursor:pointer; }
 .faellig, .kom { display:inline-flex; align-items:center; gap:3px; }
 .faellig ha-icon, .kom ha-icon { --mdc-icon-size:14px; }
 .faellig.rot { color:#ef5350; font-weight:600; } .faellig.gelb { color:#ffb74d; font-weight:600; }
+.ger { display:inline-flex; align-items:center; gap:3px; max-width:100%; box-sizing:border-box; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--secondary-text-color); border-radius:9px; padding:4px 7px; font:inherit; font-size:11.5px; }
+.ger span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ger ha-icon { --mdc-icon-size:14px; flex:none; }
+button.ger { color:var(--primary-color); cursor:pointer; }
+.gsuche { width:100%; box-sizing:border-box; font:inherit; font-size:14px; border:1px solid var(--tb-rand); border-radius:12px; background:var(--tb-glas); color:inherit; padding:9px 11px; outline:none; }
+.gchips { display:flex; flex-wrap:wrap; gap:6px; } .gchips:not(:empty) { margin-bottom:6px; }
+.gchip { display:inline-flex; max-width:100%; border:1px solid var(--tb-rand); background:var(--tb-glas); border-radius:12px; overflow:hidden; }
+.gchip button { display:inline-flex; align-items:center; gap:5px; min-width:0; border:0; background:none; color:var(--primary-color); font:inherit; font-size:12.5px; padding:7px 4px 7px 10px; cursor:pointer; }
+.gchip .ghin:disabled { color:var(--primary-text-color); cursor:default; } .gchip .gweg { flex:none; color:var(--secondary-text-color); padding:7px 11px 7px 8px; }
+.gchip span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .gchip ha-icon, .gliste ha-icon { --mdc-icon-size:16px; flex:none; }
+.gliste { display:flex; flex-direction:column; gap:4px; margin-top:4px; } .gliste button { display:flex; align-items:center; gap:8px; text-align:left; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--primary-text-color); border-radius:10px; padding:9px 11px; font:inherit; font-size:13px; cursor:pointer; }
+.gliste small { margin-left:auto; color:var(--secondary-text-color); }
 .herz { color:#f06292; letter-spacing:-1px; }
 .abn { display:inline-flex; align-items:center; gap:2px; margin-left:auto; color:#81c784; } .abn ha-icon { --mdc-icon-size:14px; }
 .avs { display:inline-flex; flex:none; } .avs .av + .av { margin-left:-8px; box-shadow:0 0 0 2px var(--ha-card-background, var(--card-background-color, #1c1f26)); }

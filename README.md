@@ -22,6 +22,7 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 - Collapsible (since 1.4.0, idea by Julia): when collapsed, the header shows how many tickets sit in each column, how many are burning and how many are overdue. Tap the icon on the left to add a ticket without opening the board (`collapsed: mobile` keeps it collapsed on the phone and open on the PC)
 - Fewer columns (since 1.5.0, asked by Matze): `hidden_columns: [discussing, review]` leaves three columns. Tickets in a hidden column are not lost, they show up in the column before it
 - Start with your own tickets (since 1.6.0, asked by hampit): `default_filter: mine` opens the board with “Mine” for whoever is logged in
+- “Affects” field (since 1.6.0, contributed by [MoMa-web](https://github.com/MoMa-web)): with `affects: true` you link the devices or dashboards a ticket is about, or add free text. Tap to open them, and the search finds the ticket by them
 
 | Ticket dialog | On the phone |
 |---|---|
@@ -68,8 +69,9 @@ people:
 | `collapsed` | no | Makes the board collapsible (since 1.4.0): `true` starts collapsed, `false` starts open, `mobile` starts collapsed on the phone and open on the PC. Without this option there is no collapse arrow |
 | `hidden_columns` | no | Hides columns (since 1.5.0): `discussing`, `in_progress` and/or `review`, as a list or comma-separated (before 1.6.0: `beredet`, `arbeit`, `abnahme`). Inbox and Done always stay. Tickets in a hidden column appear in the visible column before it and keep their status |
 | `default_filter` | no | Which filter the board starts with (since 1.6.0): `mine`, `all` (default) or one of your `people`, e.g. `person.anna`. If the logged-in user isn't linked to a person, `mine` starts with “All” |
+| `affects` | no | `true` shows the “Affects” field (since 1.6.0): search devices and dashboards or type free text, several separated by `;`. Only opens pages inside your Home Assistant. Default: off |
 
-The German option names `titel`, `personen`, `archiv`, `spalten`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus` and `filter` (`meine`, `alle`) work as well.
+The German option names `titel`, `personen`, `archiv`, `spalten`, `betrifft`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus` and `filter` (`meine`, `alle`) work as well.
 
 **Several people per ticket** (since 1.3.0): tap more than one person in the ticket dialog. The card shows all of them, and every person filter finds the ticket. Tickets with one person are stored as before, so nothing changes for existing boards.
 
