@@ -46,7 +46,7 @@ const TB_TEXTE = {
     fehlt: "Entität nicht gefunden: ",
     keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokales To-do“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
     vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", einklappen: "Einklappen", ausklappen: "Board öffnen",
-    betrifft: "Betrifft (optional)", betrifftSuche: "Gerät oder Dashboard suchen, freier Text …", betrifftWeg: "Entfernen", betrifftHin: "Öffnen", betrifftText: "„%n“ als Text hinzufügen",
+    betrifft: "Betrifft (optional)", betrifftSuche: "Gerät oder Dashboard suchen, freier Text …", betrifftWeg: "Entfernen", betrifftHin: "Öffnen", betrifftText: "„%n“ als Text hinzufügen", betrifftNur: "Nur „%n“ zeigen",
     dashboard: "Dashboard", ansicht: "Ansicht", uebersicht: "Übersicht", verlassen: "Nicht gespeicherte Eingaben gehen verloren. Trotzdem öffnen?",
   },
   en: {
@@ -62,7 +62,7 @@ const TB_TEXTE = {
     fehlt: "Entity not found: ",
     keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
     vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", einklappen: "Collapse", ausklappen: "Open board",
-    betrifft: "Affects (optional)", betrifftSuche: "Search device or dashboard, or free text …", betrifftWeg: "Remove", betrifftHin: "Open", betrifftText: "Add “%n” as text",
+    betrifft: "Affects (optional)", betrifftSuche: "Search device or dashboard, or free text …", betrifftWeg: "Remove", betrifftHin: "Open", betrifftText: "Add “%n” as text", betrifftNur: "Only show “%n”",
     dashboard: "Dashboard", ansicht: "View", uebersicht: "Overview", verlassen: "Unsaved changes will be lost. Open anyway?",
   },
   fr: {
@@ -78,7 +78,7 @@ const TB_TEXTE = {
     fehlt: "Entité introuvable : ",
     keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches ». Si ta liste porte un autre nom, indique-le après entity:.",
     vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
-    betrifft: "Concerne (facultatif)", betrifftSuche: "Rechercher un appareil ou tableau de bord, ou texte libre …", betrifftWeg: "Retirer", betrifftHin: "Ouvrir", betrifftText: "Ajouter « %n » comme texte",
+    betrifft: "Concerne (facultatif)", betrifftSuche: "Rechercher un appareil ou tableau de bord, ou texte libre …", betrifftWeg: "Retirer", betrifftHin: "Ouvrir", betrifftText: "Ajouter « %n » comme texte", betrifftNur: "Afficher seulement « %n »",
     dashboard: "Tableau de bord", ansicht: "Vue", uebersicht: "Aperçu", verlassen: "Les modifications non enregistrées seront perdues. Ouvrir quand même ?",
   },
 };
@@ -277,7 +277,7 @@ class TicketBoardCard extends HTMLElement {
     kopf.innerHTML = `
       <div class="titel"><button class="symbol" title="${tbEsc(t.neu)}"><ha-icon icon="mdi:hammer-screwdriver"></ha-icon></button><span class="name">${tbEsc(this._config.titel || "Tickets")}</span><span class="zaehler"></span><b class="zahl"></b>${this._zu == null ? "" : `<button class="klapp"><ha-icon icon="mdi:chevron-up"></ha-icon></button>`}</div>
       <div class="werkzeug">
-        <div class="filter">${chips.map(([k, n, p]) => `<button class="chip ${this._filter === k ? "an" : ""}" data-f="${tbEsc(k)}">${p ? this._avatar(p, 20) : ""}${tbEsc(n)}</button>`).join("")}</div>
+        <div class="filter">${chips.map(([k, n, p]) => `<button class="chip ${this._filter === k ? "an" : ""}" data-f="${tbEsc(k)}">${p ? this._avatar(p, 20) : ""}${tbEsc(n)}</button>`).join("")}<span class="thema"></span></div>
         <input class="suche" type="search" placeholder="${tbEsc(t.suche)}" value="${tbEsc(this._suche)}">
         <button class="plus" title="${tbEsc(t.neu)}"><ha-icon icon="mdi:plus"></ha-icon><span>${tbEsc(t.neu)}</span></button>
       </div>`;
@@ -286,6 +286,7 @@ class TicketBoardCard extends HTMLElement {
       kopf.querySelectorAll(".chip").forEach((x) => x.classList.toggle("an", x === b));
       this._board();
     }));
+    kopf.querySelector(".thema").addEventListener("click", () => this._themaSetzen(""));
     kopf.querySelector(".suche").addEventListener("input", (e) => { this._suche = e.target.value; this._board(); });
     kopf.querySelector(".plus").addEventListener("click", () => this._oeffnen(null));
     // eingeklappt: das Symbol links legt ein Ticket an, ohne das Board zu öffnen; Pfeil und Zähler klappen auf
@@ -412,6 +413,21 @@ class TicketBoardCard extends HTMLElement {
     });
   }
 
+  // Tipp auf einen freien Text am Ticket, z. B. „Dach“: nur Tickets mit genau diesem Text (Wunsch von RB im Blog)
+  _themaSetzen(name) {
+    const neu = String(name || "");
+    this._thema = neu.toLowerCase() === (this._thema || "").toLowerCase() ? "" : neu;
+    this._board();
+  }
+
+  _themaAn(m) { return !!this._thema && this._betrifft(m).some((x) => x.t === "x" && x.n.toLowerCase() === this._thema.toLowerCase()); }
+
+  _themaZeigen() {
+    if (!this._betrifftAn()) this._thema = "";
+    const el = this.shadowRoot.querySelector(".thema");
+    if (el) el.innerHTML = this._thema ? `<button class="an"><ha-icon icon="mdi:tag-outline"></ha-icon><b>${tbEsc(this._thema)}</b> ✕</button>` : "";
+  }
+
   _betrifftIcon(t) { return t === "g" ? "mdi:devices" : t === "d" ? "mdi:view-dashboard-outline" : "mdi:tag-outline"; }
 
   _geraete() {
@@ -511,6 +527,7 @@ class TicketBoardCard extends HTMLElement {
     const wer = this._wer(i.m);
     if (f === "ich") { if (!this._meins(i, wer, this._ich())) return false; }
     else if (f !== "alle" && !wer.includes(f)) return false;
+    if (this._thema && !this._themaAn(i.m)) return false;
     const q = this._suche.trim().toLowerCase();
     return !q || (i.titel + " " + i.text + " " + this._betrifft(i.m).map((x) => x.n).join(" ")).toLowerCase().includes(q);
   }
@@ -520,6 +537,7 @@ class TicketBoardCard extends HTMLElement {
     const board = this.shadowRoot.querySelector(".board");
     if (!board) return;
     const t = this._t;
+    this._themaZeigen();
     const items = this._items.filter((i) => this._sichtbar(i));
     const offen = this._items.filter((i) => i.m.s !== "erledigt").length;
     const zahl = this.shadowRoot.querySelector(".kopf .zahl");
@@ -562,6 +580,7 @@ class TicketBoardCard extends HTMLElement {
         ${kommentare ? `<span class="kom"><ha-icon icon="mdi:comment-outline"></ha-icon>${kommentare}</span>` : ""}
         ${this._betrifft(i.m).map((x, nr) => x.da
           ? `<button class="ger" data-n="${nr}" title="${tbEsc(x.n)}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`
+          : x.t === "x" ? `<button class="ger txt${this._thema && x.n.toLowerCase() === this._thema.toLowerCase() ? " an" : ""}" data-n="${nr}" title="${tbEsc(this._t.betrifftNur.replace("%n", () => x.n))}"><ha-icon icon="mdi:tag-outline"></ha-icon><span>${tbEsc(x.n)}</span></button>`
           : `<span class="ger" title="${tbEsc(x.n)}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span></span>`).join("")}
         ${abnahme}
       </div>
@@ -573,7 +592,8 @@ class TicketBoardCard extends HTMLElement {
     const g = e.target.closest("button.ger");
     if (g) {
       const ti = this._items.find((x) => x.uid === g.closest(".karte").dataset.uid);
-      if (ti) this._hinspringen(this._betrifft(ti.m)[Number(g.dataset.n)]);
+      const x = ti && this._betrifft(ti.m)[Number(g.dataset.n)];
+      if (x && x.t === "x") this._themaSetzen(x.n); else this._hinspringen(x);
       return;
     }
     const k = e.target.closest(".karte");
@@ -608,7 +628,7 @@ class TicketBoardCard extends HTMLElement {
     const w = neu ? { titel: "", text: "", s: "neu", p: 1, h: 0, a: [], due: null } :
       { titel: item.titel, text: item.text, s: item.m.s, p: item.m.p, h: item.m.h, a: this._wer(item.m), due: item.due ? String(item.due).slice(0, 10) : null };
     const mitB = this._betrifftAn();
-    w.b = neu ? [] : this._betrifft(item.m);
+    w.b = !neu ? this._betrifft(item.m) : (mitB && this._thema ? [{ t: "x", i: "", n: this._thema, da: false }] : []);
     this._dialog = { uid: neu ? null : item.uid, item, w };
     const ueber = this.shadowRoot.querySelector(".ueber");
     const personen = this._config.personen || [];
@@ -769,6 +789,9 @@ ha-card.zu .kopf .titel .symbol { cursor:pointer; }
 .ger { display:inline-flex; align-items:center; gap:3px; max-width:100%; box-sizing:border-box; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--secondary-text-color); border-radius:9px; padding:4px 7px; font:inherit; font-size:11.5px; }
 .ger span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ger ha-icon { --mdc-icon-size:14px; flex:none; }
 button.ger { color:var(--primary-color); cursor:pointer; }
+button.ger.txt { color:var(--secondary-text-color); } button.ger.txt.an { color:var(--primary-color); border-color:var(--primary-color); }
+.thema { display:inline-flex; } .thema button { display:inline-flex; align-items:center; gap:6px; max-width:220px; border:1px solid var(--primary-color); background:var(--tb-glas); color:var(--primary-color); border-radius:16px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
+.thema b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; } .thema ha-icon { --mdc-icon-size:15px; flex:none; }
 .gsuche { width:100%; box-sizing:border-box; font:inherit; font-size:14px; border:1px solid var(--tb-rand); border-radius:12px; background:var(--tb-glas); color:inherit; padding:9px 11px; outline:none; }
 .gchips { display:flex; flex-wrap:wrap; gap:6px; } .gchips:not(:empty) { margin-bottom:6px; }
 .gchip { display:inline-flex; max-width:100%; border:1px solid var(--tb-rand); background:var(--tb-glas); border-radius:12px; overflow:hidden; }
