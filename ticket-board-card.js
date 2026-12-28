@@ -28,7 +28,7 @@
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.6.1";
+const TB_VERSION = "1.6.2";
 const TB_MARKE = "\n\n⚙ ";
 const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
@@ -571,11 +571,14 @@ class TicketBoardCard extends HTMLElement {
   _karte(i) {
     const kommentare = i.m.v.filter((x) => x.k).length;
     const abnahme = i.m.s === "abnahme" && i.m.e && String(i.m.e).startsWith("person.") ? `<span class="abn" title="${tbEsc(this._t.abnahmeDurch)}">${this._avatar(i.m.e, 18)}<ha-icon icon="mdi:check-bold"></ha-icon></span>` : "";
-    return `<article class="karte p${i.m.p}" draggable="true" data-uid="${tbEsc(i.uid)}" style="--pf:${TB_PRIO[i.m.p]}">
+    // Erledigt: Dringlichkeit und Fälligkeit nur ausblenden, nicht löschen (seit 1.6.2, Wunsch Dtrieb, #8)
+    const fertig = i.m.s === "erledigt";
+    const prio = fertig ? 1 : i.m.p;
+    return `<article class="karte p${prio}" draggable="true" data-uid="${tbEsc(i.uid)}" style="--pf:${TB_PRIO[prio]}">
       <div class="zeile1"><span class="kt">${tbEsc(i.titel)}</span>${this._avatare(this._wer(i.m), 26)}</div>
       <div class="zeile2">
-        ${i.m.p > 1 ? `<span class="prio">${tbEsc(this._t.prio[i.m.p])}</span>` : ""}
-        ${this._faellig(i.due)}
+        ${prio > 1 ? `<span class="prio">${tbEsc(this._t.prio[prio])}</span>` : ""}
+        ${fertig ? "" : this._faellig(i.due)}
         ${i.m.h ? `<span class="herz">${"♥".repeat(i.m.h)}</span>` : ""}
         ${kommentare ? `<span class="kom"><ha-icon icon="mdi:comment-outline"></ha-icon>${kommentare}</span>` : ""}
         ${this._betrifft(i.m).map((x, nr) => x.da
