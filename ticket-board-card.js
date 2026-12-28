@@ -24,11 +24,12 @@
  *                                      #   meine (mine), alle (all) oder eine Person aus personen
  * betrifft: true                      # optional: Feld „Betrifft“ am Ticket (oder affects), seit 1.6.0 – Geräte,
  *                                      #   Dashboards oder freier Text, auch mehrere. Beitrag von MoMa-web
+ * nur_eingabe: true                   # optional: nur die Maske für neue Tickets, kein Board (oder form_only), seit 1.7.0
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.6.2";
+const TB_VERSION = "1.7.0";
 const TB_MARKE = "\n\n⚙ ";
 const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
@@ -45,7 +46,7 @@ const TB_TEXTE = {
     weniger: "Weniger anzeigen", leer: "Nichts zu tun 🎉", ueberfaellig: "überfällig", heute: "heute", morgen: "morgen",
     fehlt: "Entität nicht gefunden: ",
     keineListe: "Die To-do-Liste „%e“ gibt es noch nicht. So legst du sie an: Einstellungen → Geräte & Dienste → Integration hinzufügen → „Lokales To-do“. Heißt deine Liste anders, trag ihren Namen hinter entity: ein.",
-    vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", einklappen: "Einklappen", ausklappen: "Board öffnen",
+    vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", eingetragen: "Eingetragen 🎉", einklappen: "Einklappen", ausklappen: "Board öffnen",
     betrifft: "Betrifft (optional)", betrifftSuche: "Gerät oder Dashboard suchen, freier Text …", betrifftWeg: "Entfernen", betrifftHin: "Öffnen", betrifftText: "„%n“ als Text hinzufügen", betrifftNur: "Nur „%n“ zeigen",
     dashboard: "Dashboard", ansicht: "Ansicht", uebersicht: "Übersicht", verlassen: "Nicht gespeicherte Eingaben gehen verloren. Trotzdem öffnen?",
   },
@@ -61,7 +62,7 @@ const TB_TEXTE = {
     weniger: "Show less", leer: "Nothing to do 🎉", ueberfaellig: "overdue", heute: "today", morgen: "tomorrow",
     fehlt: "Entity not found: ",
     keineListe: "The to-do list “%e” doesn't exist yet. To create it: Settings → Devices & services → Add integration → “Local To-do”. If your list has another name, put it after entity:.",
-    vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", einklappen: "Collapse", ausklappen: "Open board",
+    vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", eingetragen: "Added 🎉", einklappen: "Collapse", ausklappen: "Open board",
     betrifft: "Affects (optional)", betrifftSuche: "Search device or dashboard, or free text …", betrifftWeg: "Remove", betrifftHin: "Open", betrifftText: "Add “%n” as text", betrifftNur: "Only show “%n”",
     dashboard: "Dashboard", ansicht: "View", uebersicht: "Overview", verlassen: "Unsaved changes will be lost. Open anyway?",
   },
@@ -77,7 +78,7 @@ const TB_TEXTE = {
     weniger: "Afficher moins", leer: "Rien à faire 🎉", ueberfaellig: "en retard", heute: "aujourd'hui", morgen: "demain",
     fehlt: "Entité introuvable : ",
     keineListe: "La liste de tâches « %e » n'existe pas encore. Pour la créer : Paramètres → Appareils et services → Ajouter une intégration → « Liste de tâches ». Si ta liste porte un autre nom, indique-le après entity:.",
-    vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
+    vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", eingetragen: "Ajouté 🎉", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
     betrifft: "Concerne (facultatif)", betrifftSuche: "Rechercher un appareil ou tableau de bord, ou texte libre …", betrifftWeg: "Retirer", betrifftHin: "Ouvrir", betrifftText: "Ajouter « %n » comme texte", betrifftNur: "Afficher seulement « %n »",
     dashboard: "Tableau de bord", ansicht: "Vue", uebersicht: "Aperçu", verlassen: "Les modifications non enregistrées seront perdues. Ouvrir quand même ?",
   },
@@ -122,13 +123,16 @@ class TicketBoardCard extends HTMLElement {
     if (c.hidden_columns != null && c.spalten_aus == null) c.spalten_aus = c.hidden_columns;
     if (c.default_filter != null && c.filter == null) c.filter = c.default_filter;
     if (c.affects != null && c.betrifft == null) c.betrifft = c.affects;
+    if (c.form_only != null && c.nur_eingabe == null) c.nur_eingabe = c.form_only;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
     // Startfilter nur setzen, wenn er neu ist: was jemand antippt, bleibt bei jeder anderen Änderung stehen
     if (!this._filter || this._startwunsch !== c.filter) { this._startwunsch = c.filter; this._filter = this._startFilter(); }
     this._suche = this._suche || "";
     this._archivAuf = false;
-    this._zu = this._startZu();
+    // Nur die Eingabemaske (seit 1.7.0, Wunsch Dtrieb, Issue #9), z. B. fürs Dashboard der Kinder
+    this._nurMaske = c.nur_eingabe === true || ["ja", "yes", "true", "oui", "on", "1"].includes(String(c.nur_eingabe).toLowerCase());
+    this._zu = this._nurMaske ? null : this._startZu();
     this._aus = this._ausgeblendet();
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._geruest();
@@ -161,7 +165,7 @@ class TicketBoardCard extends HTMLElement {
     if (erst) this._kopf();
   }
 
-  getCardSize() { return 8; }
+  getCardSize() { return this._nurMaske ? 6 : 8; }
   getGridOptions() { return { columns: "full", min_columns: 6 }; }
 
   disconnectedCallback() {
@@ -187,6 +191,12 @@ class TicketBoardCard extends HTMLElement {
     this._fehltListe = false;
     if (this._abo) this._abo.then((f) => f && f()).catch(() => {});
     this._abo_entity = this._config.entity;
+    if (this._nurMaske) {   // die Tickets selbst werden hier gar nicht erst geladen
+      this._abo = null;
+      this.shadowRoot.querySelector(".board").innerHTML = "";
+      this.shadowRoot.querySelector(".maske").hidden = false;
+      return;
+    }
     this._abo = this._hass.connection.subscribeMessage((m) => {
       this._items = (m.items || []).map((i) => this._lesen(i));
       this._board();
@@ -265,13 +275,18 @@ class TicketBoardCard extends HTMLElement {
   // ---------- Gerüst & Kopf ----------
   _geruest() {
     this.shadowRoot.innerHTML = `<style>${TB_CSS}</style>
-      <ha-card><div class="kopf"></div><div class="board${this._stapel() ? " stapel" : ""}"></div></ha-card><div class="ueber"></div>`;
+      <ha-card><div class="kopf"></div><div class="board${this._stapel() ? " stapel" : ""}"></div>${this._nurMaske ? '<div class="maske"></div>' : ""}</ha-card><div class="ueber"></div>`;
     this.shadowRoot.querySelector(".board").addEventListener("click", (e) => this._klickBoard(e));
     this._ziehen();
   }
 
   _kopf() {
     const t = this._t, kopf = this.shadowRoot.querySelector(".kopf");
+    if (this._nurMaske) {
+      kopf.innerHTML = `<div class="titel"><span class="symbol"><ha-icon icon="mdi:hammer-screwdriver"></ha-icon></span><span class="name">${tbEsc(this._config.titel || t.neu)}</span></div>`;
+      this._oeffnen(null);
+      return;
+    }
     const personen = this._config.personen || [];
     const chips = [["alle", t.alle, ""], ["ich", t.ich, ""]].concat(personen.map((p) => [p, this._name(p), p]));
     kopf.innerHTML = `
@@ -627,21 +642,21 @@ class TicketBoardCard extends HTMLElement {
 
   // ---------- Dialog ----------
   _oeffnen(item) {
-    const t = this._t, neu = !item;
+    const t = this._t, neu = !item, fest = !!this._nurMaske;   // fest: Maske steht in der Karte statt als Dialog
     const w = neu ? { titel: "", text: "", s: "neu", p: 1, h: 0, a: [], due: null } :
       { titel: item.titel, text: item.text, s: item.m.s, p: item.m.p, h: item.m.h, a: this._wer(item.m), due: item.due ? String(item.due).slice(0, 10) : null };
     const mitB = this._betrifftAn();
     w.b = !neu ? this._betrifft(item.m) : (mitB && this._thema ? [{ t: "x", i: "", n: this._thema, da: false }] : []);
     this._dialog = { uid: neu ? null : item.uid, item, w };
-    const ueber = this.shadowRoot.querySelector(".ueber");
+    const ueber = this.shadowRoot.querySelector(fest ? ".maske" : ".ueber");
     const personen = this._config.personen || [];
     const von = !neu && item.m.e ? (String(item.m.e).startsWith("person.") ? this._name(item.m.e) : item.m.e) : "";
-    ueber.innerHTML = `<div class="schleier"></div><div class="dlg" role="dialog">
-      <div class="dkopf"><input class="dtitel" placeholder="${tbEsc(t.titel)}" value="${tbEsc(w.titel)}"><button class="zu" title="${tbEsc(t.schliessen)}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+    ueber.innerHTML = `${fest ? "" : '<div class="schleier"></div>'}<div class="dlg${fest ? " fest" : ""}" role="${fest ? "form" : "dialog"}">
+      <div class="dkopf"><input class="dtitel" placeholder="${tbEsc(t.titel)}" value="${tbEsc(w.titel)}">${fest ? "" : `<button class="zu" title="${tbEsc(t.schliessen)}"><ha-icon icon="mdi:close"></ha-icon></button>`}</div>
       ${von ? `<div class="von">${tbEsc(t.gewuenscht)} ${tbEsc(von)}</div>` : ""}
       <textarea class="dtext" rows="3" placeholder="${tbEsc(t.beschreibung)}">${tbEsc(w.text)}</textarea>
-      <label>${tbEsc(t.status)}</label>
-      <div class="seg st">${this._spalten().map((s) => `<button data-v="${s.key}" style="--sf:${s.farbe}" class="${this._anzeige(w.s) === s.key ? "an" : ""}"><ha-icon icon="${s.icon}"></ha-icon>${tbEsc(t.spalten[s.key])}</button>`).join("")}</div>
+      ${fest ? "" : `<label>${tbEsc(t.status)}</label>
+      <div class="seg st">${this._spalten().map((s) => `<button data-v="${s.key}" style="--sf:${s.farbe}" class="${this._anzeige(w.s) === s.key ? "an" : ""}"><ha-icon icon="${s.icon}"></ha-icon>${tbEsc(t.spalten[s.key])}</button>`).join("")}</div>`}
       <label>${tbEsc(t.prioritaet)}</label>
       <div class="seg pr">${[1, 2, 3].map((p) => `<button data-v="${p}" style="--sf:${TB_PRIO[p]}" class="${w.p === p ? "an" : ""}">${tbEsc(t.prio[p])}</button>`).join("")}</div>
       ${personen.length ? `<label>${tbEsc(t.zustaendig)}</label>
@@ -658,7 +673,7 @@ class TicketBoardCard extends HTMLElement {
       </div>
       ${neu ? "" : `<label>${tbEsc(t.verlauf)}</label><div class="verlauf"></div>
       <div class="komm"><textarea rows="2" placeholder="${tbEsc(t.kommentar)}"></textarea><button class="senden"><ha-icon icon="mdi:send"></ha-icon></button></div>`}
-      <div class="fuss">${neu ? "" : `<button class="weg">${tbEsc(t.loeschen)}</button>`}<span></span><button class="ok">${tbEsc(neu ? t.anlegen : t.speichern)}</button></div>
+      <div class="fuss">${neu ? "" : `<button class="weg">${tbEsc(t.loeschen)}</button>`}<span role="status"></span><button class="ok">${tbEsc(neu ? t.anlegen : t.speichern)}</button></div>
     </div>`;
     const d = ueber.querySelector(".dlg");
     const seg = (cls, feld, zahl) => d.querySelectorAll(`.${cls} button`).forEach((b) => b.addEventListener("click", () => {
@@ -684,15 +699,24 @@ class TicketBoardCard extends HTMLElement {
     }));
     const gText = mitB ? this._betrifftFeld(d, w) : () => {};
     const zu = () => { ueber.innerHTML = ""; this._dialog = null; };
-    ueber.querySelector(".schleier").addEventListener("click", zu);
-    d.querySelector(".zu").addEventListener("click", zu);
-    d.addEventListener("keydown", (e) => { if (e.key === "Escape") zu(); });
+    if (!fest) {
+      ueber.querySelector(".schleier").addEventListener("click", zu);
+      d.querySelector(".zu").addEventListener("click", zu);
+      d.addEventListener("keydown", (e) => { if (e.key === "Escape") zu(); });
+    }
     d.querySelector(".ok").addEventListener("click", async () => {
       w.titel = d.querySelector(".dtitel").value.trim(); w.text = d.querySelector(".dtext").value;
       if (!w.titel) { d.querySelector(".dtitel").focus(); return; }
       gText();   // noch nicht übernommener Text aus dem Betrifft-Feld
       w.b = w.b.map((x) => (x.t === "x" ? { t: "x", n: x.n } : { t: x.t, i: x.i, n: x.n }));
-      if (neu) await this._anlegen(w);
+      if (neu) {
+        // gegen Doppeltippen sperren; klappt es nicht, bleibt alles Getippte stehen
+        const ok = d.querySelector(".ok");
+        if (ok.disabled) return;
+        ok.disabled = true;
+        try { await this._anlegen(w); } catch (e) { ok.disabled = false; alert(e.message || e); return; }
+        if (fest) { this._oeffnen(null); this._gemeldet(); return; }
+      }
       // immer den aktuellen Stand nehmen – ein Kommentar im offenen Dialog hat das Ticket inzwischen geändert
       else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a), ...(mitB ? { b: w.b.length ? w.b : undefined, g_id: undefined, g_name: undefined } : {}) } });
       zu();
@@ -709,7 +733,15 @@ class TicketBoardCard extends HTMLElement {
         await this._speichern(this._dialog.item, { kommentar: k });
       });
       this._verlaufZeigen();
-    } else { setTimeout(() => d.querySelector(".dtitel").focus(), 50); }
+    } else if (!fest) { setTimeout(() => d.querySelector(".dtitel").focus(), 50); }   // fest: sonst klappt beim Laden die Tastatur auf
+  }
+
+  // Nach dem Eintragen ist die Maske wieder leer; die Meldung sagt, dass es geklappt hat
+  _gemeldet() {
+    const s = this.shadowRoot.querySelector(".maske .fuss span");
+    if (!s) return;
+    s.textContent = this._t.eingetragen;
+    setTimeout(() => { s.textContent = ""; }, 5000);
   }
 
   _verlaufZeigen() {
@@ -727,6 +759,8 @@ class TicketBoardCard extends HTMLElement {
 
   _fehler(text) {
     const b = this.shadowRoot.querySelector(".board");
+    const maske = this.shadowRoot.querySelector(".maske");
+    if (maske) maske.hidden = true;   // ohne Liste gäbe es nichts, wohin man eintragen könnte
     if (b) b.innerHTML = `<p class="fehler">${tbEsc(text).replace(/\n/g, "<br>")}</p>`;
   }
 }
@@ -813,6 +847,8 @@ button.ger.txt { color:var(--secondary-text-color); } button.ger.txt.an { color:
 /* Abstand zu Statusleiste und Navigationstasten: die Android-App zeichnet bis unter beide (Issue #7) */
 .schleier { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9; backdrop-filter: blur(2px); }
 .dlg { position:fixed; z-index:10; --so:var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --su:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); --sl:var(--safe-area-inset-left, env(safe-area-inset-left, 0px)); --sr:var(--safe-area-inset-right, env(safe-area-inset-right, 0px)); top:calc(var(--so) + 12px); bottom:calc(var(--su) + 12px); left:calc(var(--sl) + 10px); right:calc(var(--sr) + 10px); margin:auto; width:auto; max-width:560px; height:fit-content; max-height:calc(100vh - var(--so) - var(--su) - 24px); max-height:calc(100dvh - var(--so) - var(--su) - 24px); overflow:auto; background: var(--ha-card-background, var(--card-background-color, #1c1f26)); color:var(--primary-text-color); border-radius:20px; padding:16px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.45); box-sizing:border-box; }
+.dlg.fest { position:static; inset:auto; margin:0; padding:0; width:auto; max-width:none; height:auto; max-height:none; overflow:visible; z-index:auto; background:none; border:0; border-radius:0; box-shadow:none; }
+.maske[hidden] { display:none; } .fest .fuss span { color:#81c784; font-weight:600; padding-right:10px; } .ok:disabled { opacity:.6; }
 .dkopf { display:flex; gap:8px; align-items:center; }
 .dtitel { flex:1; font:inherit; font-size:18px; font-weight:600; border:0; border-bottom:2px solid var(--tb-rand); background:none; color:inherit; padding:6px 2px; outline:none; }
 .dtitel:focus { border-bottom-color: var(--primary-color); }

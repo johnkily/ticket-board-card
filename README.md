@@ -23,6 +23,7 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 - Fewer columns (since 1.5.0, asked by Matze): `hidden_columns: [discussing, review]` leaves three columns. Tickets in a hidden column are not lost, they show up in the column before it
 - Start with your own tickets (since 1.6.0, asked by hampit): `default_filter: mine` opens the board with “Mine” for whoever is logged in
 - “Affects” field (since 1.6.0, contributed by [MoMa-web](https://github.com/MoMa-web)): with `affects: true` you link the devices or dashboards a ticket is about, or add free text. Tap to open them, and the search finds the ticket by them. Free text groups your tickets: tap “Roof” on a ticket and the board only shows what needs doing on the roof (asked by RB)
+- Just the form (since 1.7.0, asked by [Dtrieb](https://github.com/Dtrieb)): `form_only: true` shows only the form for new tickets, for example on the kids' dashboard, see below
 
 | Ticket dialog | On the phone |
 |---|---|
@@ -70,8 +71,9 @@ people:
 | `hidden_columns` | no | Hides columns (since 1.5.0): `discussing`, `in_progress` and/or `review`, as a list or comma-separated (before 1.6.0: `beredet`, `arbeit`, `abnahme`). Inbox and Done always stay. Tickets in a hidden column appear in the visible column before it and keep their status |
 | `default_filter` | no | Which filter the board starts with (since 1.6.0): `mine`, `all` (default) or one of your `people`, e.g. `person.anna`. If the logged-in user isn't linked to a person, `mine` starts with “All” |
 | `affects` | no | `true` shows the “Affects” field (since 1.6.0): search devices and dashboards or type free text, several separated by `;`. Tapping a free text on a ticket only shows tickets with that text, tap it again to see everything. Only opens pages inside your Home Assistant. Default: off |
+| `form_only` | no | `true` shows only the form for new tickets instead of the board (since 1.7.0) |
 
-The German option names `titel`, `personen`, `archiv`, `spalten`, `betrifft`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus` and `filter` (`meine`, `alle`) work as well.
+The German option names `titel`, `personen`, `archiv`, `spalten`, `betrifft`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus`, `filter` (`meine`, `alle`) and `nur_eingabe` work as well.
 
 **Several people per ticket** (since 1.3.0): tap more than one person in the ticket dialog. The card shows all of them, and every person filter finds the ticket. Tickets with one person are stored as before, so nothing changes for existing boards.
 
@@ -88,7 +90,18 @@ columns:
 
 The English keys work since 1.6.0 (asked by hampit). In older versions use `neu`, `beredet`, `arbeit`, `abnahme` and `erledigt`; they keep working.
 
-The card fits best in a **panel** view or a full-width section.
+**Just the form** (since 1.7.0): put a second card on another dashboard, for example for the kids. They can add tickets there without seeing the board. New tickets land in the first column.
+
+```yaml
+type: custom:ticket-board-card
+entity: todo.tickets
+title: What do you need?
+form_only: true
+```
+
+Leave out `people` and the form doesn't ask who takes care of it. This only tidies up the dashboard, it is not access control: anyone who can open the to-do list in Home Assistant still sees all tickets there.
+
+The board fits best in a **panel** view or a full-width section.
 
 ## Make it smarter: the levels
 
