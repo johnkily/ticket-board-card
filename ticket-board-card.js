@@ -28,7 +28,7 @@
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.6.0";
+const TB_VERSION = "1.6.1";
 const TB_MARKE = "\n\n⚙ ";
 const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
@@ -807,8 +807,9 @@ button.ger.txt { color:var(--secondary-text-color); } button.ger.txt.an { color:
 .leer { color:var(--secondary-text-color); font-size:13px; text-align:center; margin:18px 0; }
 .mehr { width:100%; margin-top:8px; border:1px dashed var(--tb-rand); background:none; color:var(--secondary-text-color); border-radius:10px; padding:6px; font:inherit; font-size:12px; cursor:pointer; }
 .fehler { color:#ef5350; padding:10px; line-height:1.5; grid-column:1 / -1; }
+/* Abstand zu Statusleiste und Navigationstasten: die Android-App zeichnet bis unter beide (Issue #7) */
 .schleier { position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:9; backdrop-filter: blur(2px); }
-.dlg { position:fixed; z-index:10; left:50%; top:50%; transform:translate(-50%,-50%); width:min(560px, calc(100vw - 20px)); max-height:calc(100vh - 30px); overflow:auto; background: var(--ha-card-background, var(--card-background-color, #1c1f26)); color:var(--primary-text-color); border-radius:20px; padding:16px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.45); box-sizing:border-box; }
+.dlg { position:fixed; z-index:10; --so:var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); --su:var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); --sl:var(--safe-area-inset-left, env(safe-area-inset-left, 0px)); --sr:var(--safe-area-inset-right, env(safe-area-inset-right, 0px)); top:calc(var(--so) + 12px); bottom:calc(var(--su) + 12px); left:calc(var(--sl) + 10px); right:calc(var(--sr) + 10px); margin:auto; width:auto; max-width:560px; height:fit-content; max-height:calc(100vh - var(--so) - var(--su) - 24px); max-height:calc(100dvh - var(--so) - var(--su) - 24px); overflow:auto; background: var(--ha-card-background, var(--card-background-color, #1c1f26)); color:var(--primary-text-color); border-radius:20px; padding:16px 18px 14px; box-shadow:0 20px 60px rgba(0,0,0,.45); box-sizing:border-box; }
 .dkopf { display:flex; gap:8px; align-items:center; }
 .dtitel { flex:1; font:inherit; font-size:18px; font-weight:600; border:0; border-bottom:2px solid var(--tb-rand); background:none; color:inherit; padding:6px 2px; outline:none; }
 .dtitel:focus { border-bottom-color: var(--primary-color); }
