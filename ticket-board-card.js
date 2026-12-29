@@ -25,11 +25,12 @@
  * betrifft: true                      # optional: Feld „Betrifft“ am Ticket (oder affects), seit 1.6.0 – Geräte,
  *                                      #   Dashboards oder freier Text, auch mehrere. Beitrag von MoMa-web
  * nur_eingabe: true                   # optional: nur die Maske für neue Tickets, kein Board (oder form_only), seit 1.7.0
+ * Seit 1.8.0 geht alles auch ohne YAML: Karte bearbeiten, dann öffnet sich das Formular. Beitrag von MoMa-web
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.7.0";
+const TB_VERSION = "1.8.0";
 const TB_MARKE = "\n\n⚙ ";
 const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
@@ -101,7 +102,263 @@ function tbEsc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// Visueller Karteneditor (seit 1.8.0, Beitrag von MoMa-web, Issue #10): alle Optionen ohne YAML einstellen.
+// Geändert wird nur die Option, die jemand anfasst – alles andere in der Konfiguration bleibt, wie es ist.
+const TB_EINST = {
+  de: {
+    allgemein: "Allgemein", liste: "To-do-Liste", listeInfo: "Hier liegen die Tickets. Bei einem Wechsel bleiben vorhandene Tickets in der bisherigen Liste.",
+    titel: "Titel der Karte", sprache: "Sprache", spracheAuto: "Wie Home Assistant",
+    personenTeil: "Personen und Filter", personen: "Personen", personenInfo: "Ihnen kannst du Tickets zuweisen und nach ihnen filtern.", keinePersonen: "In Home Assistant sind keine Personen angelegt.",
+    start: "Board startet mit", spaltenTeil: "Spalten", spaltenInfo: "Leeres Feld = Standardname. Tickets einer ausgeblendeten Spalte stehen in der Spalte davor.",
+    sichtbar: "anzeigen", immer: "immer sichtbar", archiv: "Sichtbare erledigte Tickets",
+    anzeige: "Anzeige", handy: "Spalten auf dem Handy", wischen: "Wischen", stapel: "Untereinander",
+    klappen: "Board einklappen", klappNie: "Nicht einklappbar", klappOffen: "Startet offen", klappZu: "Startet eingeklappt", klappHandy: "Nur auf dem Handy eingeklappt",
+    betrifft: "Feld „Betrifft“", betrifftInfo: "Geräte, Dashboards oder freien Text mit einem Ticket verknüpfen.",
+    maske: "Nur Eingabemaske", maskeInfo: "Zeigt statt des Boards nur das Formular für neue Tickets.",
+  },
+  en: {
+    allgemein: "General", liste: "To-do list", listeInfo: "This list holds the tickets. If you switch, existing tickets stay in the previous list.",
+    titel: "Card title", sprache: "Language", spracheAuto: "Same as Home Assistant",
+    personenTeil: "People and filter", personen: "People", personenInfo: "You can assign tickets to them and filter by them.", keinePersonen: "There are no persons in Home Assistant yet.",
+    start: "Board starts with", spaltenTeil: "Columns", spaltenInfo: "Empty field = default name. Tickets in a hidden column appear in the column before it.",
+    sichtbar: "show", immer: "always visible", archiv: "Visible done tickets",
+    anzeige: "Display", handy: "Columns on the phone", wischen: "Swipe", stapel: "Stacked",
+    klappen: "Collapse board", klappNie: "Not collapsible", klappOffen: "Starts open", klappZu: "Starts collapsed", klappHandy: "Collapsed on the phone only",
+    betrifft: "“Affects” field", betrifftInfo: "Link devices, dashboards or free text to a ticket.",
+    maske: "Form only", maskeInfo: "Shows only the form for new tickets instead of the board.",
+  },
+  fr: {
+    allgemein: "Général", liste: "Liste de tâches", listeInfo: "Cette liste contient les tickets. En cas de changement, les tickets existants restent dans l'ancienne liste.",
+    titel: "Titre de la carte", sprache: "Langue", spracheAuto: "Comme Home Assistant",
+    personenTeil: "Personnes et filtre", personen: "Personnes", personenInfo: "Tu peux leur attribuer des tickets et filtrer par personne.", keinePersonen: "Aucune personne n'existe dans Home Assistant.",
+    start: "Filtre au démarrage", spaltenTeil: "Colonnes", spaltenInfo: "Champ vide = nom par défaut. Les tickets d'une colonne masquée apparaissent dans la colonne précédente.",
+    sichtbar: "afficher", immer: "toujours visible", archiv: "Tickets terminés visibles",
+    anzeige: "Affichage", handy: "Colonnes sur le téléphone", wischen: "Balayer", stapel: "Empilées",
+    klappen: "Replier le tableau", klappNie: "Non repliable", klappOffen: "Ouvert au départ", klappZu: "Replié au départ", klappHandy: "Replié sur le téléphone seulement",
+    betrifft: "Champ « Concerne »", betrifftInfo: "Associer des appareils, des tableaux de bord ou du texte libre à un ticket.",
+    maske: "Formulaire seul", maskeInfo: "Affiche uniquement le formulaire pour les nouveaux tickets.",
+  },
+};
+
+// Deutscher Optionsname → englischer. Beim Speichern bleibt der Name, der schon in der Konfiguration steht.
+const TB_OPTIONEN = { titel: "title", personen: "people", archiv: "archive", spalten: "columns", anordnung: "layout", sprache: "language",
+  eingeklappt: "collapsed", spalten_aus: "hidden_columns", filter: "default_filter", betrifft: "affects", nur_eingabe: "form_only" };
+const TB_EN_UM = Object.fromEntries(Object.entries(TB_EN).map(([en, de]) => [de, en]));
+const tbKopie = (x) => JSON.parse(JSON.stringify(x));
+const tbWort = (v) => String(v == null ? "" : v).trim().toLowerCase();
+
+function tbGleich(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b)) return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => k in b && tbGleich(a[k], b[k]));
+}
+
+function tbOptKey(c, de) {
+  const en = TB_OPTIONEN[de];
+  if (de === "sprache" && c[en]) return en;   // bei der Sprache hat language Vorrang
+  return c[de] != null ? de : en;
+}
+
+function tbOptLesen(c, de) { return c[tbOptKey(c, de)]; }
+
+// Leerer Wert (null) entfernt die Option, dann gilt wieder der Standard
+function tbOptSetzen(c, de, wert) {
+  const key = tbOptKey(c, de), anderer = key === de ? TB_OPTIONEN[de] : de;
+  delete c[anderer];
+  if (wert == null) delete c[key]; else c[key] = wert;
+}
+
+class TicketBoardEditor extends HTMLElement {
+  setConfig(config) {
+    if (this._c && tbGleich(config, this._c)) return;   // eigene Änderung kommt zurück: Eingabefeld nicht neu aufbauen
+    this._c = tbKopie(config);
+    this._zeichnen();
+  }
+
+  set hass(hass) {
+    const erst = !this._hass;
+    this._hass = hass;
+    if (erst) this._zeichnen();
+  }
+
+  _melden() {
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: tbKopie(this._c) }, bubbles: true, composed: true }));
+  }
+
+  // ---- Werte lesen, gleiche Regeln wie in der Karte ----
+  _personen() { const p = tbOptLesen(this._c, "personen"); return Array.isArray(p) ? p : (p ? [p] : []); }
+
+  _filter() {
+    const v = tbWort(tbOptLesen(this._c, "filter"));
+    if (["mine", "meine", "ich", "me"].includes(v)) return "mine";
+    return this._personen().find((p) => tbWort(p) === v) || "all";
+  }
+
+  _aus() {
+    let v = tbOptLesen(this._c, "spalten_aus");
+    if (v == null || v === false) return [];
+    if (!Array.isArray(v)) v = String(v).split(/[\s,;]+/);
+    return v.map(tbSchluessel).filter((x) => ["beredet", "arbeit", "abnahme"].includes(x));
+  }
+
+  _namen() {
+    const v = tbOptLesen(this._c, "spalten"), namen = {};
+    if (v && typeof v === "object") Object.entries(v).forEach(([k, n]) => { if (n != null && String(n).trim()) namen[tbSchluessel(k)] = String(n); });
+    return namen;
+  }
+
+  _klapp() {
+    const v = tbOptLesen(this._c, "eingeklappt"), w = tbWort(v);
+    if (!w) return "";
+    if (["handy", "mobile", "phone", "mobil"].includes(w)) return "mobile";
+    return ["ja", "yes", "true", "oui", "on", "1"].includes(w) ? "true" : "false";
+  }
+
+  _sprache() { const s = tbWort(tbOptLesen(this._c, "sprache")).slice(0, 2); return TB_TEXTE[s] ? s : ""; }
+
+  // ---- Werte setzen ----
+  _setzen(feld, v) {
+    const c = this._c;
+    if (feld === "entity") c.entity = v;
+    else if (feld === "titel") tbOptSetzen(c, "titel", v.trim() || null);
+    else if (feld === "sprache") tbOptSetzen(c, "sprache", v || null);
+    else if (feld === "personen") {
+      const alt = this._personen(), filter = this._filter();
+      const neu = alt.includes(v) ? alt.filter((p) => p !== v) : alt.concat(v);
+      tbOptSetzen(c, "personen", neu.length ? neu : null);
+      if (filter.startsWith("person.") && !neu.includes(filter)) tbOptSetzen(c, "filter", null);
+    } else if (feld === "filter") tbOptSetzen(c, "filter", v === "all" ? null : v);
+    else if (feld === "archiv") {
+      if (v.trim() && !/^\d+$/.test(v.trim())) return;
+      tbOptSetzen(c, "archiv", v.trim() ? Number(v) : null);
+    } else if (feld === "anordnung") tbOptSetzen(c, "anordnung", v || null);
+    else if (feld === "eingeklappt") tbOptSetzen(c, "eingeklappt", v === "" ? null : v === "mobile" ? v : v === "true");
+    else if (feld === "aus") {
+      const alt = this._aus(), key = tbOptKey(c, "spalten_aus");
+      const neu = TB_SPALTEN.map((s) => s.key).filter((s) => (s === v ? !alt.includes(s) : alt.includes(s)));
+      tbOptSetzen(c, "spalten_aus", neu.length ? neu.map((s) => (key === "spalten_aus" ? s : TB_EN_UM[s])) : null);
+    } else if (feld.startsWith("name-")) {
+      const namen = this._namen(), key = tbOptKey(c, "spalten"), s = feld.slice(5);
+      if (v.trim()) namen[s] = v.trim(); else delete namen[s];
+      const neu = {};
+      TB_SPALTEN.forEach((sp) => { if (namen[sp.key]) neu[key === "spalten" ? sp.key : TB_EN_UM[sp.key]] = namen[sp.key]; });
+      tbOptSetzen(c, "spalten", Object.keys(neu).length ? neu : null);
+    } else if (feld === "betrifft" || feld === "nur_eingabe") tbOptSetzen(c, feld, this._an(feld) ? null : true);
+    this._melden();
+  }
+
+  _an(feld) {
+    return (feld === "betrifft" ? ["true", "ja", "yes", "on", "an"] : ["ja", "yes", "true", "oui", "on", "1"]).includes(tbWort(tbOptLesen(this._c, feld)));
+  }
+
+  // ---- Formular ----
+  _zeichnen() {
+    if (!this._hass || !this._c) return;
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: "open" });
+      this.shadowRoot.addEventListener("input", (e) => { if (e.target.matches("input")) this._setzen(e.target.dataset.f, e.target.value); });
+      this.shadowRoot.addEventListener("change", (e) => {
+        e.stopPropagation();
+        if (e.target.matches("select")) { this._setzen(e.target.dataset.f, e.target.value); this._neu(e.target); }
+        else if (e.target.dataset.f === "archiv") {   // ungültige Eingabe zurücksetzen
+          const a = tbOptLesen(this._c, "archiv");
+          e.target.value = a == null ? "" : a;
+        }
+      });
+      this.shadowRoot.addEventListener("click", (e) => {
+        const b = e.target.closest("button[data-f]");
+        if (b) { this._setzen(b.dataset.f, b.dataset.v || ""); this._neu(b); }
+      });
+    }
+    const c = this._c, st = this._hass.states;
+    const sprache = this._sprache() || tbWort(this._hass.language).slice(0, 2);
+    const t = TB_EINST[sprache] || TB_EINST.en, tk = TB_TEXTE[sprache] || TB_TEXTE.en;
+    const name = (e) => (st[e] && st[e].attributes.friendly_name) || e;
+    const nachName = (a, b) => name(a).localeCompare(name(b));
+    const listen = Object.keys(st).filter((e) => e.startsWith("todo.") &&
+      !(this._hass.entities && this._hass.entities[e] && this._hass.entities[e].platform === "shopping_list")).sort(nachName);
+    if (!listen.includes(c.entity)) listen.unshift(c.entity || "");
+    const personen = this._personen();
+    const alle = personen.concat(Object.keys(st).filter((e) => e.startsWith("person.") && !personen.includes(e)).sort(nachName));
+    const wahl = (feld, wert, liste) => `<div class="wahl" role="group">${liste.map(([v, n]) =>
+      `<button type="button" data-f="${feld}" data-v="${tbEsc(v)}" aria-pressed="${v === wert}">${tbEsc(n)}</button>`).join("")}</div>`;
+    const schalter = (feld, an, titel, info, v) => `<button type="button" class="schalter" role="switch" aria-checked="${an}" data-f="${feld}"${v ? ` data-v="${v}"` : ""}>
+      <span class="st"><b>${tbEsc(titel)}</b>${info ? `<small>${tbEsc(info)}</small>` : ""}</span><i></i></button>`;
+    const namen = this._namen(), aus = this._aus();
+    const archiv = tbOptLesen(c, "archiv");
+    this.shadowRoot.innerHTML = `<style>${TB_CSS_EDITOR}</style>
+      <section><h3>${tbEsc(t.allgemein)}</h3>
+        <label for="entity">${tbEsc(t.liste)}</label>
+        <select id="entity" data-f="entity">${listen.map((e) => `<option value="${tbEsc(e)}"${e === c.entity ? " selected" : ""}>${tbEsc(name(e) === e ? e : name(e) + " (" + e + ")")}</option>`).join("")}</select>
+        <p>${tbEsc(t.listeInfo)}</p>
+        <label for="titel">${tbEsc(t.titel)}</label>
+        <input id="titel" data-f="titel" type="text" autocomplete="off" placeholder="Tickets" value="${tbEsc(tbOptLesen(c, "titel"))}">
+        <label>${tbEsc(t.sprache)}</label>
+        ${wahl("sprache", this._sprache(), [["", t.spracheAuto], ["de", "Deutsch"], ["en", "English"], ["fr", "Français"]])}
+      </section>
+      <section><h3>${tbEsc(t.personenTeil)}</h3>
+        <label>${tbEsc(t.personen)}</label>
+        ${alle.length ? `<div class="wahl" role="group">${alle.map((p) => `<button type="button" data-f="personen" data-v="${tbEsc(p)}" aria-pressed="${personen.includes(p)}">${tbEsc(name(p))}</button>`).join("")}</div>` : ""}
+        <p>${tbEsc(alle.length ? t.personenInfo : t.keinePersonen)}</p>
+        <label>${tbEsc(t.start)}</label>
+        ${wahl("filter", this._filter(), [["all", tk.alle], ["mine", tk.ich]].concat(personen.map((p) => [p, name(p)])))}
+      </section>
+      <section><h3>${tbEsc(t.spaltenTeil)}</h3>
+        <p>${tbEsc(t.spaltenInfo)}</p>
+        ${TB_SPALTEN.map((s) => `<div class="sp${aus.includes(s.key) ? " aus" : ""}"><ha-icon icon="${s.icon}" style="color:${s.farbe}"></ha-icon>
+          <input data-f="name-${s.key}" type="text" autocomplete="off" aria-label="${tbEsc(tk.spalten[s.key])}" placeholder="${tbEsc(tk.spalten[s.key])}" value="${tbEsc(namen[s.key])}">
+          ${["neu", "erledigt"].includes(s.key) ? `<small>${tbEsc(t.immer)}</small>` : schalter("aus", !aus.includes(s.key), t.sichtbar, "", s.key)}</div>`).join("")}
+        <label for="archiv">${tbEsc(t.archiv)}</label>
+        <input id="archiv" class="kurz" data-f="archiv" type="number" min="0" step="1" inputmode="numeric" placeholder="6" value="${tbEsc(archiv)}">
+      </section>
+      <section><h3>${tbEsc(t.anzeige)}</h3>
+        <label>${tbEsc(t.handy)}</label>
+        ${wahl("anordnung", ["untereinander", "stacked", "stack"].includes(tbWort(tbOptLesen(c, "anordnung"))) ? "stacked" : "", [["", t.wischen], ["stacked", t.stapel]])}
+        <label>${tbEsc(t.klappen)}</label>
+        ${wahl("eingeklappt", this._klapp(), [["", t.klappNie], ["false", t.klappOffen], ["true", t.klappZu], ["mobile", t.klappHandy]])}
+        ${schalter("betrifft", this._an("betrifft"), t.betrifft, t.betrifftInfo)}
+        ${schalter("nur_eingabe", this._an("nur_eingabe"), t.maske, t.maskeInfo)}
+      </section>`;
+  }
+
+  // Neu zeichnen und den Fokus auf demselben Feld lassen
+  _neu(el) {
+    const { f, v } = el.dataset;
+    const hatte = this.shadowRoot.activeElement === el;
+    this._zeichnen();
+    const neu = [...this.shadowRoot.querySelectorAll("[data-f]")].find((x) => x.dataset.f === f && x.dataset.v === v);
+    if (neu && hatte) neu.focus({ preventScroll: true });
+  }
+}
+
+const TB_CSS_EDITOR = `
+:host { display:block; color:var(--primary-text-color); --r:var(--divider-color, rgba(127,127,127,.3)); }
+section { background:var(--ha-card-background, var(--card-background-color)); border:1px solid var(--r); border-radius:16px; padding:16px; margin-bottom:14px; }
+h3 { margin:0 0 4px; font-size:17px; font-weight:600; }
+label { display:block; margin:16px 0 6px; font-size:14px; font-weight:500; }
+p, small { color:var(--secondary-text-color); font-size:12.5px; line-height:1.4; } p { margin:6px 0 0; }
+input, select { width:100%; box-sizing:border-box; min-height:42px; padding:8px 12px; font:inherit; font-size:16px; color:inherit; background:var(--primary-background-color); border:1px solid var(--r); border-radius:10px; }
+option { color:var(--primary-text-color); background:var(--card-background-color); }
+input.kurz { width:110px; }
+:focus-visible { outline:2px solid var(--primary-color); outline-offset:2px; }
+button { font:inherit; color:inherit; cursor:pointer; }
+.wahl { display:flex; flex-wrap:wrap; gap:8px; }
+.wahl button { min-height:40px; padding:6px 14px; font-size:14px; background:var(--primary-background-color); border:1px solid var(--r); border-radius:20px; }
+.wahl button[aria-pressed=true] { background:var(--primary-color); border-color:var(--primary-color); color:var(--text-primary-color, #fff); }
+.sp { display:flex; align-items:center; gap:10px; margin-top:10px; } .sp ha-icon { flex:none; } .sp input { flex:1; min-width:0; } .sp.aus input, .sp.aus ha-icon { opacity:.5; }
+.sp > small, .sp .schalter { flex:none; width:118px; box-sizing:border-box; } .sp > small { text-align:right; }
+.schalter { display:flex; align-items:center; gap:12px; width:100%; min-height:42px; margin:0; padding:0; border:0; background:none; text-align:left; }
+section > .schalter { margin-top:18px; }
+.schalter .st { flex:1; } .schalter b { display:block; font-size:14px; font-weight:500; } .sp .schalter b { font-size:12.5px; font-weight:400; text-align:right; color:var(--secondary-text-color); }
+.schalter i { flex:none; position:relative; width:42px; height:24px; border-radius:12px; background:var(--disabled-text-color, #888); transition:background .15s; }
+.schalter i::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; border-radius:50%; background:#fff; transition:transform .15s; }
+.schalter[aria-checked=true] i { background:var(--primary-color); } .schalter[aria-checked=true] i::after { transform:translateX(18px); }
+`;
+
 class TicketBoardCard extends HTMLElement {
+  static getConfigElement() { return document.createElement("ticket-board-card-editor"); }
+
   // Beim Hinzufügen über die Kartenauswahl eine vorhandene Liste nehmen (1.3.2): Anfänger hatten ihre Liste
   // anders genannt und sahen nur „Entität nicht gefunden“. Die Einkaufsliste nie, die ist kein Board.
   static getStubConfig(hass) {
@@ -876,6 +1133,7 @@ button.ger.txt { color:var(--secondary-text-color); } button.ger.txt.an { color:
 .weg { border:1px solid color-mix(in srgb, #ef5350 50%, transparent); background:none; color:#ef5350; border-radius:14px; padding:8px 14px; font:inherit; font-size:13px; cursor:pointer; }
 `;
 
+customElements.get("ticket-board-card-editor") || customElements.define("ticket-board-card-editor", TicketBoardEditor);
 customElements.get("ticket-board-card") || customElements.define("ticket-board-card", TicketBoardCard);
 window.customCards = window.customCards || [];
 if (!window.customCards.find((c) => c.type === "ticket-board-card")) {

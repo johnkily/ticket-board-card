@@ -23,7 +23,10 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 - Fewer columns (since 1.5.0, asked by Matze): `hidden_columns: [discussing, review]` leaves three columns. Tickets in a hidden column are not lost, they show up in the column before it
 - Start with your own tickets (since 1.6.0, asked by hampit): `default_filter: mine` opens the board with “Mine” for whoever is logged in
 - “Affects” field (since 1.6.0, contributed by [MoMa-web](https://github.com/MoMa-web)): with `affects: true` you link the devices or dashboards a ticket is about, or add free text. Tap to open them, and the search finds the ticket by them. Free text groups your tickets: tap “Roof” on a ticket and the board only shows what needs doing on the roof (asked by RB)
+- Visual editor (since 1.8.0, contributed by [MoMa-web](https://github.com/MoMa-web)): edit the card and set everything in a form, no YAML needed
 - Just the form (since 1.7.0, asked by [Dtrieb](https://github.com/Dtrieb)): `form_only: true` shows only the form for new tickets, for example on the kids' dashboard, see below
+
+![Setting up the card in a form](images/editor.png)
 
 | Ticket dialog | On the phone |
 |---|---|
@@ -47,7 +50,7 @@ Or by hand: search for **Ticket Board Card** in the Marketplace – it's in the 
 
 1. *Settings → Devices & services → Add integration* → **Local To-do** → e.g. “Tickets”. That gives you `todo.tickets`.
 2. Fully reload the app or browser once after downloading the card.
-3. Edit a dashboard → *Add card* → **Ticket-Board** (it picks up your to-do list by itself since 1.3.2), or *Manual*:
+3. Edit a dashboard → *Add card* → **Ticket-Board** (it picks up your to-do list by itself since 1.3.2). Since 1.8.0 you set the list, title, people and columns in a form. Or *Manual* with YAML:
 
 ```yaml
 type: custom:ticket-board-card
@@ -148,6 +151,8 @@ If the card saves you time, you can [buy me a coffee or tea](https://ko-fi.com/j
 Ein Kanban-Board für alles, was im Haus zu tun ist. Bei uns heißt es „Hausmeisterei“. Die Tickets liegen in einer ganz normalen To-do-Liste von Home Assistant, ohne Integration und ohne Skripte.
 
 **Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`). Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Ticket mehrere antippen), und mit `anordnung: untereinander` stehen die Spalten auf dem Handy untereinander statt zum Wischen. Seit 1.4.0 spricht die Karte auch Französisch; die Sprache folgt Home Assistant oder lässt sich mit `sprache: de|en|fr` festlegen. Ebenfalls seit 1.4.0 lässt sich das Board einklappen (Idee von Julia): `eingeklappt: ja` startet zu, `nein` offen und `handy` zu auf dem Handy und offen am PC. Eingeklappt zeigt der Kopf, wie viele Tickets in jeder Spalte liegen, wie viele brennen und wie viele überfällig sind. Das Symbol links legt ein neues Ticket an, ohne das Board zu öffnen. Seit 1.5.0 lassen sich Spalten ausblenden (Wunsch von Matze): `spalten_aus: [beredet, abnahme]` ergibt drei Spalten. „Neu“ und „Erledigt“ bleiben immer. Tickets aus einer ausgeblendeten Spalte stehen in der Spalte davor und behalten ihren Status. Seit 1.6.0 kann das Board mit den eigenen Tickets starten (Wunsch von hampit): `filter: meine` zeigt jedem zuerst seine, „Alle“ ist einen Tipp entfernt. Auch eine feste Person geht, z. B. `filter: person.anna`. Ist ein Benutzer mit keiner Person verknüpft, etwa am Wandtablet, startet das Board mit „Alle“.
+
+**Einstellen ohne YAML** (seit 1.8.0): Karte bearbeiten, dann öffnet sich ein Formular mit allen Optionen. Das hat [MoMa-web](https://github.com/MoMa-web) beigesteuert.
 
 **Die ausführliche Anleitung auf Deutsch** mit allen drei Stufen (einfach, Profi, Erinnerungen) steht hier: [Ticket-Board – alles, was im Haus zu tun ist](https://github.com/johnkily/ha-blueprints/blob/main/docs/ticket_board.md). Wie wir selbst damit arbeiten, steht im Blog [Kily's World](https://kilysworld.com).
 
