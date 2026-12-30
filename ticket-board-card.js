@@ -24,13 +24,16 @@
  *                                      #   meine (mine), alle (all) oder eine Person aus personen
  * betrifft: true                      # optional: Feld „Betrifft“ am Ticket (oder affects), seit 1.6.0 – Geräte,
  *                                      #   Dashboards oder freier Text, auch mehrere. Beitrag von MoMa-web
+ * gruppen: true                       # optional: Leiste mit Gruppen im Kopf (oder groups), seit 1.9.0 – true, eine
+ *                                      #   Liste [Dach, Garten] oder mit Symbol „Dach: mdi:home-roof“. Wunsch von RB
  * nur_eingabe: true                   # optional: nur die Maske für neue Tickets, kein Board (oder form_only), seit 1.7.0
  * Seit 1.8.0 geht alles auch ohne YAML: Karte bearbeiten, dann öffnet sich das Formular. Beitrag von MoMa-web
+ * Seit 1.9.0 werden Links in der Beschreibung antippbar, auch direkt auf der Karte (Wunsch jufri99-de).
  * Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Dialog mehrere antippen).
  *
  * MIT-Lizenz · https://github.com/johnkily/ticket-board-card
  */
-const TB_VERSION = "1.8.0";
+const TB_VERSION = "1.9.0";
 const TB_MARKE = "\n\n⚙ ";
 const TB_PFAD = /^\/(?![\/\\])[^\s\\]*$/;   // Absprung nur innerhalb von Home Assistant
 
@@ -50,6 +53,7 @@ const TB_TEXTE = {
     vorhanden: "Deine Listen: ", kein: "Bitte eine To-do-Liste angeben (entity: todo.…)", gewuenscht: "Gewünscht von", eingetragen: "Eingetragen 🎉", einklappen: "Einklappen", ausklappen: "Board öffnen",
     betrifft: "Betrifft (optional)", betrifftSuche: "Gerät oder Dashboard suchen, freier Text …", betrifftWeg: "Entfernen", betrifftHin: "Öffnen", betrifftText: "„%n“ als Text hinzufügen", betrifftNur: "Nur „%n“ zeigen",
     dashboard: "Dashboard", ansicht: "Ansicht", uebersicht: "Übersicht", verlassen: "Nicht gespeicherte Eingaben gehen verloren. Trotzdem öffnen?",
+    gruppe: "Gruppe", linkHin: "Link öffnen",
   },
   en: {
     spalten: { neu: "Inbox", beredet: "Discussing", arbeit: "In progress", abnahme: "Review", erledigt: "Done" },
@@ -66,6 +70,7 @@ const TB_TEXTE = {
     vorhanden: "Your lists: ", kein: "Please set a to-do list (entity: todo.…)", gewuenscht: "Requested by", eingetragen: "Added 🎉", einklappen: "Collapse", ausklappen: "Open board",
     betrifft: "Affects (optional)", betrifftSuche: "Search device or dashboard, or free text …", betrifftWeg: "Remove", betrifftHin: "Open", betrifftText: "Add “%n” as text", betrifftNur: "Only show “%n”",
     dashboard: "Dashboard", ansicht: "View", uebersicht: "Overview", verlassen: "Unsaved changes will be lost. Open anyway?",
+    gruppe: "Group", linkHin: "Open link",
   },
   fr: {
     spalten: { neu: "À trier", beredet: "En discussion", arbeit: "En cours", abnahme: "À valider", erledigt: "Terminé" },
@@ -82,6 +87,7 @@ const TB_TEXTE = {
     vorhanden: "Tes listes : ", kein: "Merci d'indiquer une liste de tâches (entity: todo.…)", gewuenscht: "Demandé par", eingetragen: "Ajouté 🎉", einklappen: "Replier", ausklappen: "Ouvrir le tableau",
     betrifft: "Concerne (facultatif)", betrifftSuche: "Rechercher un appareil ou tableau de bord, ou texte libre …", betrifftWeg: "Retirer", betrifftHin: "Ouvrir", betrifftText: "Ajouter « %n » comme texte", betrifftNur: "Afficher seulement « %n »",
     dashboard: "Tableau de bord", ansicht: "Vue", uebersicht: "Aperçu", verlassen: "Les modifications non enregistrées seront perdues. Ouvrir quand même ?",
+    gruppe: "Groupe", linkHin: "Ouvrir le lien",
   },
 };
 
@@ -97,6 +103,43 @@ const TB_SPALTEN = [
   { key: "erledigt", icon: "mdi:check-circle-outline", farbe: "#81c784" },
 ];
 const TB_PRIO = { 1: "#78909c", 2: "#ffb74d", 3: "#ef5350" };
+
+// Links im Text eines Tickets (1.9.0, Wunsch jufri99-de, ha-blueprints Diskussion #11): nur http und https,
+// Satzzeichen am Ende gehören nicht dazu, eine Klammer nur, wenn sie im Link auch aufgeht
+function tbLinks(text) {
+  const aus = [];
+  for (let l of String(text || "").match(/https?:\/\/[^\s<>"'`]+/gi) || []) {
+    for (;;) {
+      const k = l.replace(/[.,;:!?…*“”„»«]+$/, "").replace(/[)\]}]$/, (z) => { const a = { ")": "(", "]": "[", "}": "{" }[z]; return l.split(a).length >= l.split(z).length ? z : ""; });
+      if (k === l) break;
+      l = k;
+    }
+    try {
+      const u = new URL(l);
+      if (u.hostname && !aus.some((x) => x.href === u.href)) aus.push({ href: u.href, n: u.hostname.replace(/^www\./, ""), video: /(^|\.)(youtube\.com|youtu\.be|vimeo\.com)$/.test(u.hostname) });
+    } catch (e) { /* kein gültiger Link */ }
+  }
+  return aus;
+}
+const tbLink = (l, titel) => `<a class="ger link" href="${tbEsc(l.href)}" target="_blank" rel="noopener noreferrer" draggable="false" title="${tbEsc(titel + ": " + l.href)}"><ha-icon icon="${l.video ? "mdi:play-circle-outline" : "mdi:link-variant"}"></ha-icon><span>${tbEsc(l.n)}</span></a>`;
+
+// Option „gruppen“: true, Text mit Kommas, Liste oder Name: Symbol. null = aus, sonst Liste { n, icon }
+function tbGruppen(v) {
+  if (v == null || v === false) return null;
+  if (typeof v !== "object") {
+    const w = tbWort(v);
+    if (["", "false", "nein", "no", "off", "aus", "non", "0"].includes(w)) return null;
+    if (["true", "ja", "yes", "on", "an", "oui", "1"].includes(w)) return [];
+    v = String(v).split(/[,;]/);
+  }
+  const roh = Array.isArray(v) ? v.map((x) => (x && typeof x === "object" ? (x.name != null ? [x.name, x.icon] : Object.entries(x)[0] || ["", ""]) : [x, ""])) : Object.entries(v);
+  const aus = [];
+  roh.forEach(([n, icon]) => {
+    n = String(n == null ? "" : n).trim();
+    if (n && !aus.some((x) => tbWort(x.n) === tbWort(n))) aus.push({ n, icon: typeof icon === "string" && /^[a-z0-9]+:[a-z0-9-]+$/i.test(icon.trim()) ? icon.trim() : "" });
+  });
+  return aus;
+}
 
 function tbEsc(s) {
   return String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -114,6 +157,8 @@ const TB_EINST = {
     anzeige: "Anzeige", handy: "Spalten auf dem Handy", wischen: "Wischen", stapel: "Untereinander",
     klappen: "Board einklappen", klappNie: "Nicht einklappbar", klappOffen: "Startet offen", klappZu: "Startet eingeklappt", klappHandy: "Nur auf dem Handy eingeklappt",
     betrifft: "Feld „Betrifft“", betrifftInfo: "Geräte, Dashboards oder freien Text mit einem Ticket verknüpfen.",
+    gruppen: "Leiste mit Gruppen", gruppenInfo: "Die freien Texte aus „Betrifft“ als Knöpfe im Kopf, z. B. Dach oder Garten. Schaltet „Betrifft“ mit ein.",
+    gruppenNamen: "Feste Gruppen (mit Komma getrennt)", gruppenLeer: "Leer = was an den Tickets steht", gruppenHilfe: "Feste Gruppen stehen immer in der Leiste und lassen sich am Ticket antippen. Symbole gehen in YAML.",
     maske: "Nur Eingabemaske", maskeInfo: "Zeigt statt des Boards nur das Formular für neue Tickets.",
   },
   en: {
@@ -125,6 +170,8 @@ const TB_EINST = {
     anzeige: "Display", handy: "Columns on the phone", wischen: "Swipe", stapel: "Stacked",
     klappen: "Collapse board", klappNie: "Not collapsible", klappOffen: "Starts open", klappZu: "Starts collapsed", klappHandy: "Collapsed on the phone only",
     betrifft: "“Affects” field", betrifftInfo: "Link devices, dashboards or free text to a ticket.",
+    gruppen: "Group bar", gruppenInfo: "Shows the free texts from “Affects” as buttons in the header, e.g. roof or garden. Also turns on “Affects”.",
+    gruppenNamen: "Fixed groups (separated by commas)", gruppenLeer: "Empty = whatever the tickets use", gruppenHilfe: "Fixed groups are always in the bar and can be tapped in the ticket. Icons can be set in YAML.",
     maske: "Form only", maskeInfo: "Shows only the form for new tickets instead of the board.",
   },
   fr: {
@@ -136,13 +183,15 @@ const TB_EINST = {
     anzeige: "Affichage", handy: "Colonnes sur le téléphone", wischen: "Balayer", stapel: "Empilées",
     klappen: "Replier le tableau", klappNie: "Non repliable", klappOffen: "Ouvert au départ", klappZu: "Replié au départ", klappHandy: "Replié sur le téléphone seulement",
     betrifft: "Champ « Concerne »", betrifftInfo: "Associer des appareils, des tableaux de bord ou du texte libre à un ticket.",
+    gruppen: "Barre de groupes", gruppenInfo: "Affiche les textes libres de « Concerne » comme boutons dans l'en-tête, p. ex. toit ou jardin. Active aussi « Concerne ».",
+    gruppenNamen: "Groupes fixes (séparés par des virgules)", gruppenLeer: "Vide = selon les tickets", gruppenHilfe: "Les groupes fixes restent dans la barre et se choisissent d'un geste dans le ticket. Les icônes se règlent en YAML.",
     maske: "Formulaire seul", maskeInfo: "Affiche uniquement le formulaire pour les nouveaux tickets.",
   },
 };
 
 // Deutscher Optionsname → englischer. Beim Speichern bleibt der Name, der schon in der Konfiguration steht.
 const TB_OPTIONEN = { titel: "title", personen: "people", archiv: "archive", spalten: "columns", anordnung: "layout", sprache: "language",
-  eingeklappt: "collapsed", spalten_aus: "hidden_columns", filter: "default_filter", betrifft: "affects", nur_eingabe: "form_only" };
+  eingeklappt: "collapsed", spalten_aus: "hidden_columns", filter: "default_filter", betrifft: "affects", gruppen: "groups", nur_eingabe: "form_only" };
 const TB_EN_UM = Object.fromEntries(Object.entries(TB_EN).map(([en, de]) => [de, en]));
 const tbKopie = (x) => JSON.parse(JSON.stringify(x));
 const tbWort = (v) => String(v == null ? "" : v).trim().toLowerCase();
@@ -244,13 +293,24 @@ class TicketBoardEditor extends HTMLElement {
       const neu = {};
       TB_SPALTEN.forEach((sp) => { if (namen[sp.key]) neu[key === "spalten" ? sp.key : TB_EN_UM[sp.key]] = namen[sp.key]; });
       tbOptSetzen(c, "spalten", Object.keys(neu).length ? neu : null);
-    } else if (feld === "betrifft" || feld === "nur_eingabe") tbOptSetzen(c, feld, this._an(feld) ? null : true);
+    } else if (feld === "betrifft") {   // die Gruppen brauchen das Feld: aus heißt beides aus
+      const an = this._an("betrifft") || !!this._gruppen();
+      tbOptSetzen(c, "betrifft", an ? null : true);
+      if (an) tbOptSetzen(c, "gruppen", null);
+    } else if (feld === "gruppen") tbOptSetzen(c, "gruppen", this._gruppen() ? null : true);
+    else if (feld === "gruppen-namen") {   // Symbole aus der YAML bleiben beim Umbenennen der übrigen erhalten
+      const alt = this._gruppen() || [], neu = tbGruppen(v.split(/[,;]/)).map((x) => Object.assign(x, { icon: (alt.concat(this._symbole || []).find((y) => y.icon && tbWort(y.n) === tbWort(x.n)) || {}).icon || "" }));
+      this._symbole = (this._symbole || []).concat(alt.filter((x) => x.icon));
+      tbOptSetzen(c, "gruppen", !neu.length ? true : neu.some((x) => x.icon) ? Object.fromEntries(neu.map((x) => [x.n, x.icon || null])) : neu.map((x) => x.n));
+    } else if (feld === "nur_eingabe") tbOptSetzen(c, feld, this._an(feld) ? null : true);
     this._melden();
   }
 
   _an(feld) {
     return (feld === "betrifft" ? ["true", "ja", "yes", "on", "an"] : ["ja", "yes", "true", "oui", "on", "1"]).includes(tbWort(tbOptLesen(this._c, feld)));
   }
+
+  _gruppen() { return tbGruppen(tbOptLesen(this._c, "gruppen")); }
 
   // ---- Formular ----
   _zeichnen() {
@@ -285,7 +345,7 @@ class TicketBoardEditor extends HTMLElement {
       `<button type="button" data-f="${feld}" data-v="${tbEsc(v)}" aria-pressed="${v === wert}">${tbEsc(n)}</button>`).join("")}</div>`;
     const schalter = (feld, an, titel, info, v) => `<button type="button" class="schalter" role="switch" aria-checked="${an}" data-f="${feld}"${v ? ` data-v="${v}"` : ""}>
       <span class="st"><b>${tbEsc(titel)}</b>${info ? `<small>${tbEsc(info)}</small>` : ""}</span><i></i></button>`;
-    const namen = this._namen(), aus = this._aus();
+    const namen = this._namen(), aus = this._aus(), gruppen = this._gruppen();
     const archiv = tbOptLesen(c, "archiv");
     this.shadowRoot.innerHTML = `<style>${TB_CSS_EDITOR}</style>
       <section><h3>${tbEsc(t.allgemein)}</h3>
@@ -317,7 +377,11 @@ class TicketBoardEditor extends HTMLElement {
         ${wahl("anordnung", ["untereinander", "stacked", "stack"].includes(tbWort(tbOptLesen(c, "anordnung"))) ? "stacked" : "", [["", t.wischen], ["stacked", t.stapel]])}
         <label>${tbEsc(t.klappen)}</label>
         ${wahl("eingeklappt", this._klapp(), [["", t.klappNie], ["false", t.klappOffen], ["true", t.klappZu], ["mobile", t.klappHandy]])}
-        ${schalter("betrifft", this._an("betrifft"), t.betrifft, t.betrifftInfo)}
+        ${schalter("betrifft", this._an("betrifft") || !!gruppen, t.betrifft, t.betrifftInfo)}
+        ${schalter("gruppen", !!gruppen, t.gruppen, t.gruppenInfo)}
+        ${gruppen ? `<label for="gruppen">${tbEsc(t.gruppenNamen)}</label>
+        <input id="gruppen" data-f="gruppen-namen" type="text" autocomplete="off" placeholder="${tbEsc(t.gruppenLeer)}" value="${tbEsc(gruppen.map((x) => x.n).join(", "))}">
+        <p>${tbEsc(t.gruppenHilfe)}</p>` : ""}
         ${schalter("nur_eingabe", this._an("nur_eingabe"), t.maske, t.maskeInfo)}
       </section>`;
   }
@@ -380,6 +444,7 @@ class TicketBoardCard extends HTMLElement {
     if (c.hidden_columns != null && c.spalten_aus == null) c.spalten_aus = c.hidden_columns;
     if (c.default_filter != null && c.filter == null) c.filter = c.default_filter;
     if (c.affects != null && c.betrifft == null) c.betrifft = c.affects;
+    if (c.groups != null && c.gruppen == null) c.gruppen = c.groups;
     if (c.form_only != null && c.nur_eingabe == null) c.nur_eingabe = c.form_only;
     this._config = Object.assign({ archiv: 6, personen: [] }, c);
     this._items = this._items || [];
@@ -391,6 +456,7 @@ class TicketBoardCard extends HTMLElement {
     this._nurMaske = c.nur_eingabe === true || ["ja", "yes", "true", "oui", "on", "1"].includes(String(c.nur_eingabe).toLowerCase());
     this._zu = this._nurMaske ? null : this._startZu();
     this._aus = this._ausgeblendet();
+    this._gruppenFest = tbGruppen(c.gruppen);
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
     this._geruest();
     if (this._hass) { this._texte(); this._abonnieren(); this._kopf(); }
@@ -515,8 +581,10 @@ class TicketBoardCard extends HTMLElement {
       if (daten.due_date === null) {   // ältere HA-Versionen kennen das Löschen des Termins nicht
         delete daten.due_date;
         await this._hass.callService("todo", "update_item", daten, { entity_id: this._config.entity });
-      } else { alert(e.message || e); }
+      } else { alert(e.message || e); return; }
     }
+    // offener Dialog kennt den neuen Stand sofort, nicht erst mit der nächsten Meldung von HA
+    if (this._dialog && this._dialog.uid === item.uid) this._dialog.item = Object.assign({}, item, { m });
   }
 
   async _anlegen(w) {
@@ -552,7 +620,9 @@ class TicketBoardCard extends HTMLElement {
         <div class="filter">${chips.map(([k, n, p]) => `<button class="chip ${this._filter === k ? "an" : ""}" data-f="${tbEsc(k)}">${p ? this._avatar(p, 20) : ""}${tbEsc(n)}</button>`).join("")}<span class="thema"></span></div>
         <input class="suche" type="search" placeholder="${tbEsc(t.suche)}" value="${tbEsc(this._suche)}">
         <button class="plus" title="${tbEsc(t.neu)}"><ha-icon icon="mdi:plus"></ha-icon><span>${tbEsc(t.neu)}</span></button>
-      </div>`;
+      </div>${this._gruppenFest ? '<div class="gruppen" role="group"></div>' : ""}`;
+    const gl = kopf.querySelector(".gruppen");
+    if (gl) gl.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) this._themaSetzen(b.dataset.n); });
     kopf.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
       this._filter = b.dataset.f;
       kopf.querySelectorAll(".chip").forEach((x) => x.classList.toggle("an", x === b));
@@ -668,7 +738,7 @@ class TicketBoardCard extends HTMLElement {
   }
 
   // ---------- Betrifft: Geräte, Dashboards, freier Text ----------
-  _betrifftAn() { return ["true", "ja", "yes", "on", "an"].includes(String(this._config.betrifft).toLowerCase()); }
+  _betrifftAn() { return !!this._gruppenFest || ["true", "ja", "yes", "on", "an"].includes(String(this._config.betrifft).toLowerCase()); }
 
   _betrifft(m) {
     if (!this._betrifftAn()) return [];
@@ -697,7 +767,35 @@ class TicketBoardCard extends HTMLElement {
   _themaZeigen() {
     if (!this._betrifftAn()) this._thema = "";
     const el = this.shadowRoot.querySelector(".thema");
-    if (el) el.innerHTML = this._thema ? `<button class="an"><ha-icon icon="mdi:tag-outline"></ha-icon><b>${tbEsc(this._thema)}</b> ✕</button>` : "";
+    if (el) el.innerHTML = this._thema && !this._gruppenFest ? `<button class="an"><ha-icon icon="mdi:tag-outline"></ha-icon><b>${tbEsc(this._thema)}</b> ✕</button>` : "";
+  }
+
+  // Leiste mit Gruppen (1.9.0, Wunsch RB im Blog): feste zuerst, dann alle freien Texte von den Tickets. Gezählt werden
+  // offene Tickets, die auch der Personenfilter zeigt.
+  _gruppenListe(auchFertige) {
+    const alle = (this._gruppenFest || []).map((x) => Object.assign({ z: 0, fest: true }, x));
+    this._items.forEach((i) => {
+      const zaehlt = i.m.s !== "erledigt" && this._fuerFilter(i);
+      if (i.m.s === "erledigt" && !auchFertige) return;
+      new Set(this._betrifft(i.m).filter((x) => x.t === "x").map((x) => x.n.trim())).forEach((n) => {
+        let g = alle.find((x) => tbWort(x.n) === tbWort(n));
+        if (!g) alle.push(g = { n, icon: "", z: 0 });
+        if (zaehlt) g.z++;
+      });
+    });
+    if (this._thema && !alle.some((x) => tbWort(x.n) === tbWort(this._thema))) alle.push({ n: this._thema, icon: "", z: 0 });
+    return alle.filter((x) => x.fest).concat(alle.filter((x) => !x.fest).sort((a, b) => a.n.localeCompare(b.n)));
+  }
+
+  _gruppenZeigen() {
+    const el = this.shadowRoot.querySelector(".gruppen");
+    if (!el) return;
+    const an = tbWort(this._thema), x = el.scrollLeft;
+    el.innerHTML = this._gruppenListe().filter((g) => g.fest || g.z || tbWort(g.n) === an).map((g) => {
+      const aktiv = !!an && tbWort(g.n) === an;
+      return `<button class="gruppe${aktiv ? " an" : ""}${g.z ? "" : " null"}" data-n="${tbEsc(g.n)}" aria-pressed="${aktiv}" title="${tbEsc(this._t.betrifftNur.replace("%n", () => g.n))}"><ha-icon icon="${tbEsc(g.icon || "mdi:tag-outline")}"></ha-icon><span>${tbEsc(g.n)}</span>${g.z ? `<b>${g.z}</b>` : ""}</button>`;
+    }).join("");
+    el.scrollLeft = x;
   }
 
   _betrifftIcon(t) { return t === "g" ? "mdi:devices" : t === "d" ? "mdi:view-dashboard-outline" : "mdi:tag-outline"; }
@@ -731,15 +829,21 @@ class TicketBoardCard extends HTMLElement {
     const gs = d.querySelector(".gsuche"), gl = d.querySelector(".gliste"), gc = d.querySelector(".gchips");
     const t = this._t, geraete = this._geraete();
     let dashs = [], treffer = [];
+    // schon benutzte freie Texte: auswählen statt noch einmal tippen (1.9.0, RB)
+    const bekannt = this._gruppenListe(true).map((g) => ({ t: "x", i: "", n: g.n, info: t.gruppe, icon: g.icon }));
     const gGleich = (a, b) => a.t === b.t && (a.t === "x" ? a.n.toLowerCase() === b.n.toLowerCase() : a.i === b.i);
     const gChips = () => {
       gc.innerHTML = w.b.map((x, nr) => `<span class="gchip"><button class="ghin" data-n="${nr}" ${x.da ? `title="${tbEsc(t.betrifftHin)}"` : "disabled"}><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span></button><button class="gweg" data-n="${nr}" title="${tbEsc(t.betrifftWeg)}">✕</button></span>`).join("");
+      const gv = d.querySelector(".gvor");
+      if (gv) gv.innerHTML = bekannt.map((x, nr) => [x, nr]).filter(([x]) => !w.b.some((y) => gGleich(x, y)))
+        .map(([x, nr]) => `<button type="button" data-n="${nr}"><ha-icon icon="${tbEsc(x.icon || "mdi:tag-outline")}"></ha-icon><span>${tbEsc(x.n)}</span></button>`).join("");
     };
     const gDazu = (x) => { if (!w.b.some((y) => gGleich(x, y))) w.b.push({ t: x.t, i: x.i, n: x.n, da: x.t !== "x" }); };
     // Getipptes übernehmen: mehrere mit ; getrennt, bei eindeutigem Namen das echte Gerät/Dashboard, sonst Text
     const gText = () => {
       gs.value.split(";").map((x) => x.trim()).filter(Boolean).forEach((n) => {
-        const p = geraete.concat(dashs).filter((x) => x.n.toLowerCase() === n.toLowerCase());
+        const g = bekannt.find((x) => x.n.toLowerCase() === n.toLowerCase());
+        const p = g ? [g] : geraete.concat(dashs).filter((x) => x.n.toLowerCase() === n.toLowerCase());
         gDazu(p.length === 1 ? p[0] : { t: "x", i: "", n });
       });
       gs.value = ""; gVorschlag(); gChips();
@@ -747,9 +851,9 @@ class TicketBoardCard extends HTMLElement {
     const gVorschlag = () => {
       const text = gs.value.trim(), q = text.toLowerCase().split(/\s+/).filter(Boolean);
       const passt = (x) => q.every((y) => (x.n + " " + x.info).toLowerCase().includes(y)) && !w.b.some((y) => gGleich(x, y));
-      treffer = q.length ? geraete.filter(passt).slice(0, 6).concat(dashs.filter(passt).slice(0, 6)) : [];
+      treffer = q.length ? bekannt.filter(passt).slice(0, 6).concat(geraete.filter(passt).slice(0, 6), dashs.filter(passt).slice(0, 6)) : [];
       gl.innerHTML = treffer.map((x, nr) => `<button data-n="${nr}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span><small>${tbEsc(x.info)}</small></button>`).join("") +
-        (text ? `<button data-n="text"><ha-icon icon="mdi:plus"></ha-icon><span>${tbEsc(t.betrifftText.replace("%n", () => text))}</span></button>` : "");
+        (text && !bekannt.some((x) => x.n.toLowerCase() === text.toLowerCase()) ? `<button data-n="text"><ha-icon icon="mdi:plus"></ha-icon><span>${tbEsc(t.betrifftText.replace("%n", () => text))}</span></button>` : "");
     };
     gs.addEventListener("input", gVorschlag);
     gs.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); gText(); } });
@@ -764,6 +868,8 @@ class TicketBoardCard extends HTMLElement {
       if (b.classList.contains("gweg")) { w.b.splice(Number(b.dataset.n), 1); gChips(); gVorschlag(); }
       else this._hinspringen(w.b[Number(b.dataset.n)]);
     });
+    const gv = d.querySelector(".gvor");
+    if (gv) gv.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) { gDazu(bekannt[Number(b.dataset.n)]); gChips(); gVorschlag(); } });
     gChips();
     // Dashboards erst laden, wenn jemand sucht – große Dashboards sind schnell ein paar Megabyte
     gs.addEventListener("focus", () => this._dashboards().then((l) => { dashs = l; gVorschlag(); }).catch(() => {}), { once: true });
@@ -794,11 +900,13 @@ class TicketBoardCard extends HTMLElement {
   }
 
   // ---------- Board ----------
+  _fuerFilter(i) {
+    const f = this._filter, wer = this._wer(i.m);
+    return f === "ich" ? this._meins(i, wer, this._ich()) : f === "alle" || wer.includes(f);
+  }
+
   _sichtbar(i) {
-    const f = this._filter;
-    const wer = this._wer(i.m);
-    if (f === "ich") { if (!this._meins(i, wer, this._ich())) return false; }
-    else if (f !== "alle" && !wer.includes(f)) return false;
+    if (!this._fuerFilter(i)) return false;
     if (this._thema && !this._themaAn(i.m)) return false;
     const q = this._suche.trim().toLowerCase();
     return !q || (i.titel + " " + i.text + " " + this._betrifft(i.m).map((x) => x.n).join(" ")).toLowerCase().includes(q);
@@ -810,6 +918,7 @@ class TicketBoardCard extends HTMLElement {
     if (!board) return;
     const t = this._t;
     this._themaZeigen();
+    this._gruppenZeigen();
     const items = this._items.filter((i) => this._sichtbar(i));
     const offen = this._items.filter((i) => i.m.s !== "erledigt").length;
     const zahl = this.shadowRoot.querySelector(".kopf .zahl");
@@ -845,7 +954,7 @@ class TicketBoardCard extends HTMLElement {
     const abnahme = i.m.s === "abnahme" && i.m.e && String(i.m.e).startsWith("person.") ? `<span class="abn" title="${tbEsc(this._t.abnahmeDurch)}">${this._avatar(i.m.e, 18)}<ha-icon icon="mdi:check-bold"></ha-icon></span>` : "";
     // Erledigt: Dringlichkeit und Fälligkeit nur ausblenden, nicht löschen (seit 1.6.2, Wunsch Dtrieb, #8)
     const fertig = i.m.s === "erledigt";
-    const prio = fertig ? 1 : i.m.p;
+    const prio = fertig ? 1 : i.m.p, links = tbLinks(i.text);
     return `<article class="karte p${prio}" draggable="true" data-uid="${tbEsc(i.uid)}" style="--pf:${TB_PRIO[prio]}">
       <div class="zeile1"><span class="kt">${tbEsc(i.titel)}</span>${this._avatare(this._wer(i.m), 26)}</div>
       <div class="zeile2">
@@ -853,6 +962,7 @@ class TicketBoardCard extends HTMLElement {
         ${fertig ? "" : this._faellig(i.due)}
         ${i.m.h ? `<span class="herz">${"♥".repeat(i.m.h)}</span>` : ""}
         ${kommentare ? `<span class="kom"><ha-icon icon="mdi:comment-outline"></ha-icon>${kommentare}</span>` : ""}
+        ${links.length ? tbLink(links[0], this._t.linkHin) + (links.length > 1 ? `<span class="lmehr">+${links.length - 1}</span>` : "") : ""}
         ${this._betrifft(i.m).map((x, nr) => x.da
           ? `<button class="ger" data-n="${nr}" title="${tbEsc(x.n)}"><ha-icon icon="${this._betrifftIcon(x.t)}"></ha-icon><span>${tbEsc(x.n)}</span><ha-icon icon="mdi:chevron-right"></ha-icon></button>`
           : x.t === "x" ? `<button class="ger txt${this._thema && x.n.toLowerCase() === this._thema.toLowerCase() ? " an" : ""}" data-n="${nr}" title="${tbEsc(this._t.betrifftNur.replace("%n", () => x.n))}"><ha-icon icon="mdi:tag-outline"></ha-icon><span>${tbEsc(x.n)}</span></button>`
@@ -864,6 +974,7 @@ class TicketBoardCard extends HTMLElement {
 
   _klickBoard(e) {
     if (e.target.closest(".mehr")) { this._archivAuf = !this._archivAuf; this._board(); return; }
+    if (e.target.closest("a.link")) return;   // öffnet der Browser, nicht das Ticket
     const g = e.target.closest("button.ger");
     if (g) {
       const ti = this._items.find((x) => x.uid === g.closest(".karte").dataset.uid);
@@ -912,6 +1023,7 @@ class TicketBoardCard extends HTMLElement {
       <div class="dkopf"><input class="dtitel" placeholder="${tbEsc(t.titel)}" value="${tbEsc(w.titel)}">${fest ? "" : `<button class="zu" title="${tbEsc(t.schliessen)}"><ha-icon icon="mdi:close"></ha-icon></button>`}</div>
       ${von ? `<div class="von">${tbEsc(t.gewuenscht)} ${tbEsc(von)}</div>` : ""}
       <textarea class="dtext" rows="3" placeholder="${tbEsc(t.beschreibung)}">${tbEsc(w.text)}</textarea>
+      <div class="links"></div>
       ${fest ? "" : `<label>${tbEsc(t.status)}</label>
       <div class="seg st">${this._spalten().map((s) => `<button data-v="${s.key}" style="--sf:${s.farbe}" class="${this._anzeige(w.s) === s.key ? "an" : ""}"><ha-icon icon="${s.icon}"></ha-icon>${tbEsc(t.spalten[s.key])}</button>`).join("")}</div>`}
       <label>${tbEsc(t.prioritaet)}</label>
@@ -921,7 +1033,8 @@ class TicketBoardCard extends HTMLElement {
       ${mitB ? `<label>${tbEsc(t.betrifft)}</label>
       <div class="gchips"></div>
       <input class="gsuche" type="text" autocomplete="off" placeholder="${tbEsc(t.betrifftSuche)}">
-      <div class="gliste"></div>` : ""}
+      <div class="gliste"></div>
+      ${this._gruppenFest ? '<div class="gvor"></div>' : ""}` : ""}
       <div class="zwei">
         <div><label>${tbEsc(t.faellig)}</label>
           <div class="seg du"><button data-v="">${tbEsc(t.keinTermin)}</button><button data-v="7">${tbEsc(t.woche)}</button><button data-v="14">${tbEsc(t.zweiWochen)}</button><button data-v="30">${tbEsc(t.monat)}</button></div>
@@ -955,6 +1068,8 @@ class TicketBoardCard extends HTMLElement {
       d.querySelectorAll(".herzen button").forEach((x) => x.classList.toggle("an", Number(x.dataset.v) <= w.h));
     }));
     const gText = mitB ? this._betrifftFeld(d, w) : () => {};
+    const lt = d.querySelector(".dtext"), lz = () => { d.querySelector(".links").innerHTML = tbLinks(lt.value).map((l) => tbLink(l, t.linkHin)).join(""); };
+    lt.addEventListener("input", lz); lz();
     const zu = () => { ueber.innerHTML = ""; this._dialog = null; };
     if (!fest) {
       ueber.querySelector(".schleier").addEventListener("click", zu);
@@ -965,6 +1080,8 @@ class TicketBoardCard extends HTMLElement {
       w.titel = d.querySelector(".dtitel").value.trim(); w.text = d.querySelector(".dtext").value;
       if (!w.titel) { d.querySelector(".dtitel").focus(); return; }
       gText();   // noch nicht übernommener Text aus dem Betrifft-Feld
+      const kf = d.querySelector(".komm textarea"), komm = kf ? kf.value.trim() : "";   // getippter Kommentar ohne Tipp auf „Senden“ zählt mit
+      if (this._sendet) await this._sendet;   // eben gesendeter Kommentar muss erst durch sein, sonst überschreibt ihn das Speichern
       w.b = w.b.map((x) => (x.t === "x" ? { t: "x", n: x.n } : { t: x.t, i: x.i, n: x.n }));
       if (neu) {
         // gegen Doppeltippen sperren; klappt es nicht, bleibt alles Getippte stehen
@@ -975,7 +1092,7 @@ class TicketBoardCard extends HTMLElement {
         if (fest) { this._oeffnen(null); this._gemeldet(); return; }
       }
       // immer den aktuellen Stand nehmen – ein Kommentar im offenen Dialog hat das Ticket inzwischen geändert
-      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a), ...(mitB ? { b: w.b.length ? w.b : undefined, g_id: undefined, g_name: undefined } : {}) } });
+      else await this._speichern(this._dialog.item || item, { titel: w.titel, text: w.text, due: w.due, kommentar: komm, m: { s: w.s, p: w.p, h: w.h, a: tbWerSpeichern(w.a), ...(mitB ? { b: w.b.length ? w.b : undefined, g_id: undefined, g_name: undefined } : {}) } });
       zu();
     });
     if (!neu) {
@@ -987,7 +1104,7 @@ class TicketBoardCard extends HTMLElement {
       d.querySelector(".senden").addEventListener("click", async () => {
         const feld = d.querySelector(".komm textarea"); const k = feld.value.trim(); if (!k) return;
         feld.value = "";
-        await this._speichern(this._dialog.item, { kommentar: k });
+        await (this._sendet = this._speichern(this._dialog.item, { kommentar: k }));
       });
       this._verlaufZeigen();
     } else if (!fest) { setTimeout(() => d.querySelector(".dtitel").focus(), 50); }   // fest: sonst klappt beim Laden die Tastatur auf
@@ -1045,7 +1162,7 @@ ha-card { padding: 14px 14px 16px; overflow: hidden; }
 .kopf .titel .klapp ha-icon { color:inherit; }
 .zl.null { opacity:.45; }
 .zl.extra:not(.null) { background:color-mix(in srgb, #ef5350 30%, transparent); }
-ha-card.zu .werkzeug, ha-card.zu .board { display:none; }
+ha-card.zu .werkzeug, ha-card.zu .gruppen, ha-card.zu .board { display:none; }
 ha-card.zu .kopf .titel { margin-bottom:2px; }
 ha-card.zu .kopf .zaehler { display:flex; }
 ha-card.zu .kopf .zahl { display:none; }
@@ -1086,6 +1203,15 @@ button.ger { color:var(--primary-color); cursor:pointer; }
 button.ger.txt { color:var(--secondary-text-color); } button.ger.txt.an { color:var(--primary-color); border-color:var(--primary-color); }
 .thema { display:inline-flex; } .thema button { display:inline-flex; align-items:center; gap:6px; max-width:220px; border:1px solid var(--primary-color); background:var(--tb-glas); color:var(--primary-color); border-radius:16px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; }
 .thema b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; } .thema ha-icon { --mdc-icon-size:15px; flex:none; }
+a.ger { color:var(--primary-color); text-decoration:none; cursor:pointer; } .lmehr { opacity:.8; }
+.links { display:flex; flex-wrap:wrap; gap:6px; } .links:not(:empty) { margin-top:6px; } .links .ger { font-size:12.5px; padding:7px 10px; border-radius:12px; }
+.gruppen { display:flex; gap:6px; flex-wrap:wrap; margin:-2px 0 12px; } .gruppen:empty { display:none; }
+.gruppe, .gvor button { display:inline-flex; flex:none; align-items:center; gap:5px; max-width:220px; border:1px solid var(--tb-rand); background:var(--tb-glas); color:var(--primary-text-color); border-radius:12px; padding:6px 10px; font:inherit; font-size:12.5px; cursor:pointer; }
+.gruppe span, .gvor span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .gruppe ha-icon, .gvor ha-icon { --mdc-icon-size:16px; flex:none; color:var(--primary-color); }
+.gruppe b { font-size:11.5px; font-weight:600; color:var(--secondary-text-color); } .gruppe.null { opacity:.6; }
+.gruppe.an { border-color:var(--primary-color); background:color-mix(in srgb, var(--primary-color) 22%, transparent); font-weight:600; opacity:1; }
+.gvor { display:flex; flex-wrap:wrap; gap:6px; } .gvor:not(:empty) { margin-top:8px; } .gvor button { border-style:dashed; }
+@media (max-width: 600px) { .gruppen { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; padding-bottom:2px; } .gruppen::-webkit-scrollbar { display:none; } }
 .gsuche { width:100%; box-sizing:border-box; font:inherit; font-size:14px; border:1px solid var(--tb-rand); border-radius:12px; background:var(--tb-glas); color:inherit; padding:9px 11px; outline:none; }
 .gchips { display:flex; flex-wrap:wrap; gap:6px; } .gchips:not(:empty) { margin-bottom:6px; }
 .gchip { display:inline-flex; max-width:100%; border:1px solid var(--tb-rand); background:var(--tb-glas); border-radius:12px; overflow:hidden; }

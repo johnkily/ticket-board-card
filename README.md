@@ -23,6 +23,8 @@ A Kanban board for everything that needs doing around the house. Wishes and task
 - Fewer columns (since 1.5.0, asked by Matze): `hidden_columns: [discussing, review]` leaves three columns. Tickets in a hidden column are not lost, they show up in the column before it
 - Start with your own tickets (since 1.6.0, asked by hampit): `default_filter: mine` opens the board with “Mine” for whoever is logged in
 - “Affects” field (since 1.6.0, contributed by [MoMa-web](https://github.com/MoMa-web)): with `affects: true` you link the devices or dashboards a ticket is about, or add free text. Tap to open them, and the search finds the ticket by them. Free text groups your tickets: tap “Roof” on a ticket and the board only shows what needs doing on the roof (asked by RB)
+- Group bar (since 1.9.0, asked by RB): `groups: true` puts the free texts from “Affects” into the header as buttons, with the number of open tickets. Tap “Garden” and you only see the garden. In the ticket you pick a group instead of typing it again
+- Links (since 1.9.0, asked by [jufri99-de](https://github.com/jufri99-de)): paste a web page or video into the description and it becomes tappable, on the card and in the ticket
 - Visual editor (since 1.8.0, contributed by [MoMa-web](https://github.com/MoMa-web)): edit the card and set everything in a form, no YAML needed
 - Just the form (since 1.7.0, asked by [Dtrieb](https://github.com/Dtrieb)): `form_only: true` shows only the form for new tickets, for example on the kids' dashboard, see below
 
@@ -74,9 +76,10 @@ people:
 | `hidden_columns` | no | Hides columns (since 1.5.0): `discussing`, `in_progress` and/or `review`, as a list or comma-separated (before 1.6.0: `beredet`, `arbeit`, `abnahme`). Inbox and Done always stay. Tickets in a hidden column appear in the visible column before it and keep their status |
 | `default_filter` | no | Which filter the board starts with (since 1.6.0): `mine`, `all` (default) or one of your `people`, e.g. `person.anna`. If the logged-in user isn't linked to a person, `mine` starts with “All” |
 | `affects` | no | `true` shows the “Affects” field (since 1.6.0): search devices and dashboards or type free text, several separated by `;`. Tapping a free text on a ticket only shows tickets with that text, tap it again to see everything. Only opens pages inside your Home Assistant. Default: off |
+| `groups` | no | Group bar in the header (since 1.9.0): `true`, a list of names or names with icons, see below. Turns on “Affects” as well. Default: off |
 | `form_only` | no | `true` shows only the form for new tickets instead of the board (since 1.7.0) |
 
-The German option names `titel`, `personen`, `archiv`, `spalten`, `betrifft`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus`, `filter` (`meine`, `alle`) and `nur_eingabe` work as well.
+The German option names `titel`, `personen`, `archiv`, `spalten`, `betrifft`, `gruppen`, `anordnung` (`untereinander`), `sprache`, `eingeklappt` (`ja`, `nein`, `handy`), `spalten_aus`, `filter` (`meine`, `alle`) and `nur_eingabe` work as well.
 
 **Several people per ticket** (since 1.3.0): tap more than one person in the ticket dialog. The card shows all of them, and every person filter finds the ticket. Tickets with one person are stored as before, so nothing changes for existing boards.
 
@@ -92,6 +95,17 @@ columns:
 ```
 
 The English keys work since 1.6.0 (asked by hampit). In older versions use `neu`, `beredet`, `arbeit`, `abnahme` and `erledigt`; they keep working.
+
+**Groups** (since 1.9.0): with `groups: true` the bar shows every free text that open tickets use under “Affects”. If you name the groups yourself, they are always in the bar and can be picked in the ticket with a tap. The icon is optional.
+
+```yaml
+groups:
+  Roof: mdi:home-roof
+  Electrical: mdi:flash
+  Garden:
+```
+
+![Group bar in the header and a link on a ticket](images/groups.png)
 
 **Just the form** (since 1.7.0): put a second card on another dashboard, for example for the kids. They can add tickets there without seeing the board. New tickets land in the first column.
 
@@ -153,6 +167,8 @@ Ein Kanban-Board für alles, was im Haus zu tun ist. Bei uns heißt es „Hausme
 **Installation:** Im Marketplace (früher HACS) einfach nach „Ticket Board Card“ suchen, seit dem 27.11.2026 ist sie in der Standardliste. Oder über den Knopf oben bzw. von Hand wie oben beschrieben. Die Optionen heißen auf Deutsch `titel`, `personen`, `archiv` und `spalten`, die englischen Namen gehen genauso. Mit `spalten` gibst du den Spalten eigene Namen, z. B. `neu: Ideen` statt „Reingerotzt“ (seit 1.2.0, Schlüssel: `neu`, `beredet`, `arbeit`, `abnahme`, `erledigt`). Seit 1.3.0 kann ein Ticket mehreren Personen gehören (im Ticket mehrere antippen), und mit `anordnung: untereinander` stehen die Spalten auf dem Handy untereinander statt zum Wischen. Seit 1.4.0 spricht die Karte auch Französisch; die Sprache folgt Home Assistant oder lässt sich mit `sprache: de|en|fr` festlegen. Ebenfalls seit 1.4.0 lässt sich das Board einklappen (Idee von Julia): `eingeklappt: ja` startet zu, `nein` offen und `handy` zu auf dem Handy und offen am PC. Eingeklappt zeigt der Kopf, wie viele Tickets in jeder Spalte liegen, wie viele brennen und wie viele überfällig sind. Das Symbol links legt ein neues Ticket an, ohne das Board zu öffnen. Seit 1.5.0 lassen sich Spalten ausblenden (Wunsch von Matze): `spalten_aus: [beredet, abnahme]` ergibt drei Spalten. „Neu“ und „Erledigt“ bleiben immer. Tickets aus einer ausgeblendeten Spalte stehen in der Spalte davor und behalten ihren Status. Seit 1.6.0 kann das Board mit den eigenen Tickets starten (Wunsch von hampit): `filter: meine` zeigt jedem zuerst seine, „Alle“ ist einen Tipp entfernt. Auch eine feste Person geht, z. B. `filter: person.anna`. Ist ein Benutzer mit keiner Person verknüpft, etwa am Wandtablet, startet das Board mit „Alle“.
 
 **Einstellen ohne YAML** (seit 1.8.0): Karte bearbeiten, dann öffnet sich ein Formular mit allen Optionen. Das hat [MoMa-web](https://github.com/MoMa-web) beigesteuert.
+
+**Gruppen und Links** (seit 1.9.0): `gruppen: true` zeigt die freien Texte aus „Betrifft“ als Knöpfe im Kopf, zum Beispiel Dach oder Garten (Wunsch von RB). Links in der Beschreibung lassen sich auf der Karte und im Ticket antippen (Wunsch von [jufri99-de](https://github.com/jufri99-de)).
 
 **Die ausführliche Anleitung auf Deutsch** mit allen drei Stufen (einfach, Profi, Erinnerungen) steht hier: [Ticket-Board – alles, was im Haus zu tun ist](https://github.com/johnkily/ha-blueprints/blob/main/docs/ticket_board.md). Wie wir selbst damit arbeiten, steht im Blog [Kily's World](https://kilysworld.com).
 
